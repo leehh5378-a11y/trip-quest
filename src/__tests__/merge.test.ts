@@ -39,3 +39,29 @@ describe('도장 기록 합치기', () => {
     expect(m.stamps?.map((x) => x.placeId).sort()).toEqual(['a', 'b', 'c'])
   })
 })
+
+describe('재시도·공동 편집 중복 방지(14)', () => {
+  const ex = (id: string, amount = 1000) => ({ id, day: 1, title: id, amount, cur: 'JPY' as const, cat: 'food' as const, payer: '', split: [], memo: '' })
+  it('같은 저장을 다시 보내도(상대가 이미 받은 값) 지출·준비물·예약이 두 번 생기지 않는다', () => {
+    const base = n(sampleTrip())
+    const ours = { ...base, expenses: [ex('e1')], checklist: [{ id: 'c1', group: '', text: '여권', done: false }], vouchers: [{ id: 'v1', kind: 'flight' as const, title: '항공', date: '', code: 'A', memo: '', link: '', file: '' }] }
+    const m = mergeTrips(base, ours, ours)
+    expect(m.expenses?.length).toBe(1)
+    expect(m.checklist?.length).toBe(1)
+    expect(m.vouchers?.length).toBe(1)
+  })
+  it('내가 지출을 더하고 상대가 준비물을 체크하면 둘 다 남는다', () => {
+    const base = n({ ...sampleTrip(), checklist: [{ id: 'c1', group: '', text: '여권', done: false }] })
+    const ours = { ...base, expenses: [...(base.expenses ?? []), ex('e9', 500)] }
+    const theirs = { ...base, checklist: [{ id: 'c1', group: '', text: '여권', done: true }] }
+    const m = mergeTrips(base, ours, theirs)
+    expect(m.expenses?.some((e) => e.id === 'e9')).toBe(true)
+    expect(m.checklist?.[0].done).toBe(true)
+  })
+  it('상대가 지운 예약을 내가 안 건드렸으면 다시 살아나지 않는다', () => {
+    const v = { id: 'v1', kind: 'flight' as const, title: '항공', date: '', code: 'A', memo: '', link: '', file: '' }
+    const base = n({ ...sampleTrip(), vouchers: [v] })
+    const m = mergeTrips(base, base, { ...base, vouchers: [] })
+    expect(m.vouchers?.length ?? 0).toBe(0)
+  })
+})
