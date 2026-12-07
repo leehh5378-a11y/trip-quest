@@ -9,6 +9,7 @@ import { candToPlace, compareCands, replacePlace, skipPlace } from '../recs/repl
 import type { Cand } from '../recs/engine'
 import { designOf, stampBook, toggleStamp } from '../stamps'
 import { earned, newBadges, stats } from '../game'
+import { budgetOf, checkMoneyInput, settle } from '../bag'
 import type { Place, Trip } from '../types'
 
 const DEP = 'AKfycbTEST_deploy_id_0123456789'
@@ -342,5 +343,39 @@ describe('10 도장 기록·배지', () => {
     expect(designOf({ kind: 'sight', name: '선셋비치' })).toBe('nature')
     expect(designOf({ kind: 'food', name: '블루씰 아이스크림' })).toBe('cafe')
     expect(designOf({ kind: 'stay', name: '호텔' })).toBe('stay')
+  })
+})
+
+describe('11 경비·동행 정산', () => {
+  const ex = (id: string, amount: number, o: Record<string, unknown> = {}) => ({ id, day: 0, title: id, amount, cur: 'KRW', cat: 'food', payer: '', split: [], memo: '', ...o })
+  const trip = (expenses: unknown[], o: Record<string, unknown> = {}) => ({ title: 't', days: [], travelers: '나', expenses, ...o }) as unknown as Trip
+  it('예산 500,000 − 지출 112,000 = 388,000, 약 22%', () => {
+    const b = budgetOf(trip([ex('라멘', 12000), ex('숙소', 100000, { day: -1, cat: 'stay' })], { budget: 500000 }))
+    expect(b).toMatchObject({ spent: 112000, left: 388000, pct: 22, state: 'ok' })
+  })
+  it('예산 없음·지출 0·초과 구분, 엔은 환율로', () => {
+    expect(budgetOf(trip([ex('a', 1000)])).state).toBe('nobudget')
+    expect(budgetOf(trip([], { budget: 100000 })).state).toBe('empty')
+    expect(budgetOf(trip([ex('a', 200000)], { budget: 100000 }))).toMatchObject({ state: 'over', left: -100000 })
+    expect(budgetOf(trip([ex('a', 1000, { cur: 'JPY' })], { rate: 950 })).spent).toBe(9500)
+  })
+  it('입력 확인', () => {
+    expect(checkMoneyInput('rate', 'abc').ok).toBe(false)
+    expect(checkMoneyInput('rate', '90').ok).toBe(false)
+    expect(checkMoneyInput('rate', '912.5')).toEqual({ ok: true, value: 912.5 })
+    expect(checkMoneyInput('budget', '500,000원')).toEqual({ ok: true, value: 500000 })
+    expect(checkMoneyInput('budget', '')).toEqual({ ok: true, value: 0 })
+  })
+  it('정수 원 반올림 후에도 낸 돈 합 = 부담액 합, 공동 지갑은 제외, 일부만 분담', () => {
+    const t = trip([ex('a', 10000, { payer: '엄마' }), ex('b', 1000, { payer: '아빠', split: ['아빠', '나'] }), ex('c', 5000)], { travelers: '엄마, 아빠, 나' })
+    const r = settle(t)
+    const sum = (k: 'paid' | 'owe') => r.rows.reduce((a, x) => a + x[k], 0)
+    expect(sum('paid')).toBe(11000)
+    expect(sum('owe')).toBe(11000)
+    expect(r.rows.find((x) => x.name === '엄마')).toMatchObject({ paid: 10000, owe: 3334 })
+    expect(r.pool).toBe(5000)
+    expect(r.moves.reduce((a, m) => a + m.amount, 0)).toBe(r.rows.filter((x) => x.diff > 0).reduce((a, x) => a + x.diff, 0))
+    const one = settle(trip([ex('a', 1000, { payer: '나' })]))
+    expect(one.moves).toHaveLength(0)
   })
 })

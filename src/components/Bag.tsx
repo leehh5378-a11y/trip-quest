@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { money, people, rateOf, settle, templateItems, toKRW, won } from '../bag'
+import { budgetOf, checkMoneyInput, DEFAULT_RATE, money, people, rateOf, settle, templateItems, toKRW, won } from '../bag'
 import { useBackLayer } from '../nav'
 import { NO_DAY, dayIdAt } from '../normalize'
 import { compressImage, rememberPhoto, usePhoto } from '../photos'
@@ -7,6 +7,7 @@ import type { TripStore } from '../store'
 import { EXP_CATS, newId, VOUCHER_KINDS, type CheckItem, type Currency, type ExpCat, type Expense, type Trip, type Voucher, type VoucherKind } from '../types'
 import { shortDate, toDateStr } from '../util'
 import SaveBadge from './SaveBadge'
+import CityArt from './CityArt'
 
 export type BagTab = 'money' | 'check' | 'voucher'
 
@@ -23,7 +24,11 @@ export default function Bag({ store, trip, tab, onTab: setTab }: { store: TripSt
         </button>
         <SaveBadge store={store} />
       </header>
-      <nav className="seg" role="tablist">
+      <div className="bk-head bag-head">
+        <CityArt regionId={trip.regionId} variant="deco" className="bk-deco" />
+        <p>{trip.title}</p>
+      </div>
+      <nav className="bk-tabs" role="tablist" aria-label="여행 가방">
         {(
           [
             ['money', '경비'],
@@ -46,16 +51,17 @@ export default function Bag({ store, trip, tab, onTab: setTab }: { store: TripSt
 const dayLabel = (t: Trip, d: number) =>
   d < 0 ? '여행 전' : d === NO_DAY ? '날짜 없음 (지운 날의 지출)' : `${d + 1}일차 ${shortDate(t.days[d]?.date ?? '')}`
 
-// ───────────────────────── 경비 ─────────────────────────
+// ───────────────────────── 경비(시안 K) ─────────────────────────
 function Money({ store, trip }: { store: TripStore; trip: Trip }) {
   const list = useMemo(() => trip.expenses ?? [], [trip.expenses])
   const rate = rateOf(trip)
   const ps = people(trip)
-  const total = list.reduce((a, e) => a + toKRW(e, rate), 0)
+  const b = budgetOf(trip)
   const byCat = EXP_CATS.map((c) => ({ ...c, v: list.filter((e) => e.cat === c.id).reduce((a, e) => a + toKRW(e, rate), 0) })).filter((c) => c.v > 0)
   const days = [-1, ...trip.days.map((_, i) => i), NO_DAY].filter((d) => list.some((e) => e.day === d))
-  const { balances, moves } = settle(trip)
   const [edit, setEdit] = useState<Expense | null>(null)
+  const [setting, setSetting] = useState(false)
+  const [settleOpen, setSettleOpen] = useState(false)
   useBackLayer(!!edit, () => setEdit(null))
 
   const today = toDateStr(new Date())
@@ -74,88 +80,54 @@ function Money({ store, trip }: { store: TripStore; trip: Trip }) {
     store.update((t) => ({ ...t, expenses: (t.expenses ?? []).filter((x) => x.id !== id) }))
     setEdit(null)
   }
-  const setNum = (k: 'rate' | 'budget', v: string) => {
-    const n = Number(v.replace(/[^\d.]/g, ''))
-    const val = Number.isFinite(n) && n > 0 ? n : 0
-    if ((trip[k] ?? 0) === val) return
-    store.update((t) => ({ ...t, [k]: val }), { undoable: false })
-  }
+
+  if (settleOpen) return <Settle store={store} trip={trip} onBack={() => setSettleOpen(false)} />
 
   return (
     <>
-      <section className="card panel">
-        <div className="money-total">
-          <small>총 지출</small>
-          <b className="num">{won(total)}</b>
-          {ps.length > 1 && <small className="num">1인당 약 {won(total / ps.length)}</small>}
-        </div>
-        {!!trip.budget && (
-          <div className="money-budget">
-            <div className="bar">
-              <i style={{ width: `${Math.min(100, (total / trip.budget) * 100)}%` }} className={total > trip.budget ? 'over' : ''} />
-            </div>
-            <small className="num">{total > trip.budget ? `예산보다 ${won(total - trip.budget)} 더 썼어요` : `예산 ${won(trip.budget)} 중 ${won(trip.budget - total)} 남음`}</small>
+      <section className="receipt">
+        <button className="link-btn receipt-set" onClick={() => setSetting(!setting)} aria-expanded={setting}>
+          예산·환율 설정
+        </button>
+        {b.state === 'nobudget' ? (
+          <div className="receipt-main">
+            <small>총 지출</small>
+            <b className="num">{won(b.spent)}</b>
+            <span className="hint-sm">예산을 정하면 남은 돈을 크게 보여 줘요.</span>
+          </div>
+        ) : b.state === 'over' ? (
+          <div className="receipt-main is-over">
+            <small>예산 초과</small>
+            <b className="num">−{won(-b.left)}</b>
+          </div>
+        ) : (
+          <div className="receipt-main">
+            <small>남은 예산</small>
+            <b className="num">{won(b.left)}</b>
+            {b.state === 'empty' && <span className="hint-sm">아직 쓴 돈이 없어요.</span>}
           </div>
         )}
-        {byCat.length > 0 && (
-          <ul className="cat-bars">
-            {byCat.map((c) => (
-              <li key={c.id}>
-                <span>
-                  {c.icon} {c.ko}
-                </span>
-                <span className="cat-track">
-                  <i style={{ width: `${(c.v / total) * 100}%` }} />
-                </span>
-                <b className="num">{won(c.v)}</b>
-              </li>
-            ))}
-          </ul>
+        {b.budget > 0 && (
+          <>
+            <div className="receipt-sub num">
+              <span>
+                총 예산 <b>{won(b.budget)}</b>
+              </span>
+              <span>
+                총 지출 <b>{won(b.spent)}</b>
+              </span>
+            </div>
+            <div className="receipt-bar">
+              <span className="bar">
+                <i style={{ width: `${Math.min(100, b.pct)}%` }} className={b.state === 'over' ? 'over' : ''} />
+              </span>
+              <b className="num">{b.pct}%</b>
+            </div>
+          </>
         )}
-        <div className="money-settings">
-          <label>
-            <span>100엔 =</span>
-            <input inputMode="decimal" defaultValue={trip.rate || ''} placeholder={String(rate)} onBlur={(e) => setNum('rate', e.target.value)} aria-label="환율 (100엔당 원)" />
-            <span>원</span>
-          </label>
-          <label>
-            <span>예산</span>
-            <input inputMode="numeric" defaultValue={trip.budget || ''} placeholder="없음" onBlur={(e) => setNum('budget', e.target.value)} aria-label="예산 (원)" />
-            <span>원</span>
-          </label>
-        </div>
-        <p className="hint-sm">환율은 직접 적어요(비우면 {rate}원). 엔으로 적은 지출은 이 환율로 원화 환산해요.</p>
-        {ps.length < 2 && <p className="hint-sm">같이 가는 사람 이름을 [일정 편집]의 ‘누구랑’ 칸에 쉼표로 적으면(예: 엄마, 아빠, 나) 누가 냈는지 적고 정산도 해 줘요.</p>}
+        {ps.length > 1 && b.spent > 0 && <p className="hint-sm num">{ps.length}명 · 1인당 약 {won(b.spent / ps.length)}</p>}
+        {setting && <MoneySettings store={store} trip={trip} onDone={() => setSetting(false)} />}
       </section>
-
-      {ps.length > 1 && list.length > 0 && (
-        <section className="card panel">
-          <h2>정산</h2>
-          <ul className="settle">
-            {balances.map(([p, v]) => (
-              <li key={p}>
-                <span>{p}</span>
-                <b className={`num ${v >= 0 ? 'plus' : 'minus'}`}>
-                  {v >= 0 ? '+' : '−'}
-                  {won(Math.abs(v))}
-                </b>
-              </li>
-            ))}
-          </ul>
-          {moves.length ? (
-            <ul className="moves">
-              {moves.map((m, i) => (
-                <li key={i}>
-                  <b>{m.from}</b> → <b>{m.to}</b> <span className="num">{won(m.amount)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hint-sm">주고받을 돈이 없어요.</p>
-          )}
-          <p className="hint-sm">‘낸 사람’이 정해진 지출만 계산해요(공동 지갑은 빼요).</p>
-        </section>
-      )}
 
       {edit ? (
         <ExpenseForm trip={trip} ps={ps} value={edit} onSave={save} onCancel={() => setEdit(null)} onDelete={list.some((x) => x.id === edit.id) ? () => remove(edit.id) : undefined} />
@@ -165,39 +137,204 @@ function Money({ store, trip }: { store: TripStore; trip: Trip }) {
         </button>
       )}
 
-      {days.map((d) => {
-        const items = list.filter((e) => e.day === d)
-        return (
-          <section className="card panel" key={d}>
-            <div className="day-head">
-              <span className="stage-label">{dayLabel(trip, d)}</span>
-              <b className="num">{won(items.reduce((a, e) => a + toKRW(e, rate), 0))}</b>
+      <section className="exp-sec">
+        <h2>지출 내역</h2>
+        {!list.length && !edit && <p className="note">아직 적은 지출이 없어요. 항공권·숙소처럼 미리 낸 돈은 ‘여행 전’으로 적으면 돼요.</p>}
+        {days.map((d) => {
+          const items = list.filter((e) => e.day === d)
+          return (
+            <div key={d} className="exp-day">
+              <div className="exp-day-head">
+                <span>{dayLabel(trip, d)}</span>
+                <b className="num">{won(items.reduce((a, e) => a + toKRW(e, rate), 0))}</b>
+              </div>
+              <ul className="exp-rows">
+                {items.map((e) => {
+                  const c = EXP_CATS.find((x) => x.id === e.cat) ?? EXP_CATS[EXP_CATS.length - 1]
+                  return (
+                    <li key={e.id}>
+                      <button onClick={() => setEdit(e)} aria-label={`${e.title} ${money(e)} 고치기`}>
+                        <span className="exp-t">
+                          <b>{e.title}</b>
+                          <small>
+                            {d < 0 ? '여행 전' : d === NO_DAY ? '날짜 없음' : `${d + 1}일차`} · {c.ko}
+                            {e.payer && ps.length > 1 ? ` · ${e.payer} 냄` : ps.length > 1 ? ' · 공동 지갑' : ''}
+                          </small>
+                        </span>
+                        <span className="exp-a num">
+                          <b>{e.cur === 'KRW' ? won(e.amount) : won(toKRW(e, rate))}</b>
+                          {e.cur === 'JPY' && <small>{money(e)}</small>}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
-            <ul className="exp-list">
-              {items.map((e) => {
-                const c = EXP_CATS.find((x) => x.id === e.cat) ?? EXP_CATS[EXP_CATS.length - 1]
-                return (
-                  <li key={e.id}>
-                    <button onClick={() => setEdit(e)}>
-                      <span aria-hidden>{c.icon}</span>
-                      <span className="exp-title">
-                        {e.title}
-                        {e.payer && ps.length > 1 && <small> · {e.payer}</small>}
-                      </span>
-                      <span className="exp-amt num">
-                        {money(e)}
-                        {e.cur === 'JPY' && <small>≈{won(toKRW(e, rate))}</small>}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
+          )
+        })}
+        {byCat.length > 1 && (
+          <details className="exp-cats">
+            <summary>분류별 합계</summary>
+            <ul className="cat-bars">
+              {byCat.map((c) => (
+                <li key={c.id}>
+                  <span>
+                    {c.icon} {c.ko}
+                  </span>
+                  <span className="cat-track">
+                    <i style={{ width: `${(c.v / Math.max(1, b.spent)) * 100}%` }} />
+                  </span>
+                  <b className="num">{won(c.v)}</b>
+                </li>
+              ))}
             </ul>
-          </section>
-        )
-      })}
-      {!list.length && !edit && <p className="note">아직 적은 지출이 없어요. 항공권·숙소처럼 미리 낸 돈은 ‘여행 전’으로 적으면 돼요.</p>}
+          </details>
+        )}
+      </section>
+
+      <button className="settle-entry" onClick={() => setSettleOpen(true)}>
+        <b>동행 정산</b>
+        <span className="hint-sm">{ps.length > 1 ? `${ps.length}명` : '동행 정하기'}</span>
+        <span aria-hidden>›</span>
+      </button>
+      <p className="hint-sm center">엔·원으로 기록할 수 있어요 · 100엔 = {rate.toLocaleString('ko-KR')}원</p>
     </>
+  )
+}
+
+/** 예산·환율: 저장 전에 확인한다 */
+function MoneySettings({ store, trip, onDone }: { store: TripStore; trip: Trip; onDone: () => void }) {
+  const [rate, setRate] = useState(trip.rate ? String(trip.rate) : '')
+  const [budget, setBudget] = useState(trip.budget ? String(trip.budget) : '')
+  const r = checkMoneyInput('rate', rate)
+  const bu = checkMoneyInput('budget', budget)
+  const ok = r.ok && bu.ok
+  return (
+    <div className="money-settings-form">
+      <label className="field">
+        <span>환율 (100엔당 원, 비우면 {DEFAULT_RATE})</span>
+        <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder={String(DEFAULT_RATE)} aria-invalid={!r.ok} />
+        {!r.ok && <small className="err">{r.msg}</small>}
+      </label>
+      <label className="field">
+        <span>총 예산 (원, 비우면 예산 없음)</span>
+        <input inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="예: 500000" aria-invalid={!bu.ok} />
+        {!bu.ok && <small className="err">{bu.msg}</small>}
+      </label>
+      <div className="links">
+        <button
+          className="btn btn-coral"
+          disabled={!ok}
+          onClick={() => {
+            if (!r.ok || !bu.ok) return
+            store.update((t) => ({ ...t, rate: r.value, budget: bu.value }))
+            onDone()
+          }}
+        >
+          저장
+        </button>
+        <button className="btn btn-paper2" onClick={onDone}>
+          취소
+        </button>
+      </div>
+      <p className="hint-sm">환율을 바꾸면 엔으로 적은 지출의 원화 합계가 다시 계산돼요(적은 금액은 그대로).</p>
+    </div>
+  )
+}
+
+/** 동행 정산: 사람마다 낸 돈·부담액, 누가 누구에게 얼마. 동행 이름은 여기서 바로 고친다 */
+function Settle({ store, trip, onBack }: { store: TripStore; trip: Trip; onBack: () => void }) {
+  useBackLayer(true, onBack)
+  const ps = people(trip)
+  const { rows, moves, pool } = settle(trip)
+  const [names, setNames] = useState(trip.travelers ?? '')
+  const [editing, setEditing] = useState(ps.length < 2)
+  const preview = people({ ...trip, travelers: names })
+  return (
+    <section className="settle-view">
+      <div className="settle-head">
+        <button className="btn btn-sm btn-paper2" onClick={onBack}>
+          ← 경비
+        </button>
+        <h2>동행 정산</h2>
+      </div>
+      {editing ? (
+        <div className="card panel">
+          <label className="field">
+            <span>같이 가는 사람 (쉼표로 구분)</span>
+            <input value={names} onChange={(e) => setNames(e.target.value)} placeholder="예: 엄마, 아빠, 나" maxLength={200} />
+          </label>
+          <p className="hint-sm">{preview.length > 1 ? `${preview.join(' · ')} (${preview.length}명)` : '두 명 이상 적으면 정산할 수 있어요.'}</p>
+          <div className="links">
+            <button
+              className="btn btn-coral"
+              onClick={() => {
+                store.update((t) => ({ ...t, travelers: names.trim() }))
+                setEditing(false)
+              }}
+            >
+              저장
+            </button>
+            {ps.length > 1 && (
+              <button className="btn btn-paper2" onClick={() => (setNames(trip.travelers ?? ''), setEditing(false))}>
+                취소
+              </button>
+            )}
+          </div>
+          <p className="hint-sm">이름을 바꾸면 예전 이름으로 적은 ‘낸 사람’은 정산에서 빠져요. 지출을 열어 다시 골라 주세요.</p>
+        </div>
+      ) : (
+        <button className="link-btn" onClick={() => setEditing(true)}>
+          동행 편집 ({ps.join(', ')})
+        </button>
+      )}
+      {ps.length > 1 && (
+        <>
+          <div className="card panel">
+            <table className="settle-table num">
+              <thead>
+                <tr>
+                  <th scope="col">이름</th>
+                  <th scope="col">낸 돈</th>
+                  <th scope="col">부담액</th>
+                  <th scope="col">차액</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.name}>
+                    <th scope="row">{r.name}</th>
+                    <td>{won(r.paid)}</td>
+                    <td>{won(r.owe)}</td>
+                    <td className={r.diff > 0 ? 'plus' : r.diff < 0 ? 'minus' : ''}>
+                      {r.diff > 0 ? '+' : r.diff < 0 ? '−' : ''}
+                      {won(Math.abs(r.diff))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {pool > 0 && <p className="hint-sm num">공동 지갑으로 낸 {won(pool)}은 정산에서 뺐어요.</p>}
+          </div>
+          <div className="card panel">
+            <h3>보낼 돈</h3>
+            {moves.length ? (
+              <ul className="moves">
+                {moves.map((m, i) => (
+                  <li key={i}>
+                    <b>{m.from}</b> → <b>{m.to}</b> <span className="num">{won(m.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="hint-sm">주고받을 돈이 없어요.</p>
+            )}
+            <p className="hint-sm">‘낸 사람’을 고른 지출만 계산해요. 원 단위로 반올림해도 합계가 맞게 나눠요.</p>
+          </div>
+        </>
+      )}
+    </section>
   )
 }
 

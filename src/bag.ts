@@ -20,34 +20,72 @@ export function people(t: Trip): string[] {
   return uniq.length >= 2 ? uniq.slice(0, 12) : ['나']
 }
 
-/** 정산: 사람마다 (낸 돈 − 쓴 몫), 그리고 누가 누구에게 얼마 보내면 되는지 */
+/** 예산 요약. 예산 없음·지출 0·초과를 구분한다 */
+export function budgetOf(t: Trip) {
+  const rate = rateOf(t)
+  const spent = Math.round((t.expenses ?? []).reduce((a, e) => a + toKRW(e, rate), 0))
+  const budget = t.budget && t.budget > 0 ? Math.round(t.budget) : 0
+  const state: 'nobudget' | 'empty' | 'ok' | 'over' = !budget ? 'nobudget' : spent === 0 ? 'empty' : spent > budget ? 'over' : 'ok'
+  return { budget, spent, left: budget - spent, pct: budget ? Math.round((spent / budget) * 100) : 0, state }
+}
+
+/** 환율·예산 입력 확인. 문제 있으면 안내 문구 */
+export function checkMoneyInput(k: 'rate' | 'budget', v: string): { ok: true; value: number } | { ok: false; msg: string } {
+  const t = v.replace(/[,\s원]/g, '')
+  if (!t) return { ok: true, value: 0 }
+  const n = Number(t)
+  if (!Number.isFinite(n) || n < 0) return { ok: false, msg: '숫자만 적어 주세요.' }
+  if (k === 'rate' && (n < 300 || n > 3000)) return { ok: false, msg: '100엔당 원이에요. 보통 800~1,000 사이예요.' }
+  if (k === 'budget' && n > 0 && n < 1000) return { ok: false, msg: '원 단위로 적어 주세요(예: 500000).' }
+  return { ok: true, value: k === 'budget' ? Math.round(n) : n }
+}
+
+/** 정수 원으로 n명에게 나누기. 남는 원은 앞사람부터 1원씩(합계가 정확히 맞게) */
+const splitWon = (total: number, n: number) => {
+  const base = Math.floor(total / n)
+  const rest = total - base * n
+  return Array.from({ length: n }, (_, i) => base + (i < rest ? 1 : 0))
+}
+
+/**
+ * 동행 정산: 사람마다 낸 돈·부담액·차액(원, 정수)과 누가 누구에게 얼마.
+ * - 지출마다 원화로 바꿔 반올림한 뒤 나눈다 → 낸 돈 합 = 부담액 합(1원도 안 어긋남).
+ * - 낸 사람이 없는 지출(공동 지갑)은 정산에서 빼고 따로 합계만 보여 준다.
+ * - 나눌 사람을 고른 지출은 그 사람들만 나눈다.
+ */
 export function settle(t: Trip) {
   const ps = people(t)
   const rate = rateOf(t)
-  const bal = new Map(ps.map((p) => [p, 0]))
+  const paid = new Map(ps.map((p) => [p, 0]))
+  const owe = new Map(ps.map((p) => [p, 0]))
+  let pool = 0
   for (const e of t.expenses ?? []) {
-    const krw = toKRW(e, rate)
-    const share = (e.split.length ? e.split : ps).filter((p) => bal.has(p))
-    if (!share.length || !e.payer || !bal.has(e.payer)) continue // 낸 사람이 없으면(공동 지갑) 정산에서 뺀다
-    bal.set(e.payer, bal.get(e.payer)! + krw)
-    share.forEach((p) => bal.set(p, bal.get(p)! - krw / share.length))
+    const krw = Math.round(toKRW(e, rate))
+    const share = (e.split.length ? e.split : ps).filter((p) => paid.has(p))
+    if (!e.payer || !paid.has(e.payer) || !share.length) {
+      pool += krw
+      continue
+    }
+    paid.set(e.payer, paid.get(e.payer)! + krw)
+    splitWon(krw, share.length).forEach((v, i) => owe.set(share[i], owe.get(share[i])! + v))
   }
-  const give = [...bal].filter(([, v]) => v < -1).map(([p, v]) => ({ p, v: -v }))
-  const get = [...bal].filter(([, v]) => v > 1).map(([p, v]) => ({ p, v }))
-  const moves: { from: string; to: string; amount: number }[] = []
+  const rows = ps.map((p) => ({ name: p, paid: paid.get(p)!, owe: owe.get(p)!, diff: paid.get(p)! - owe.get(p)! }))
+  const give = rows.filter((r) => r.diff < 0).map((r) => ({ p: r.name, v: -r.diff }))
+  const get = rows.filter((r) => r.diff > 0).map((r) => ({ p: r.name, v: r.diff }))
   give.sort((a, b) => b.v - a.v)
   get.sort((a, b) => b.v - a.v)
+  const moves: { from: string; to: string; amount: number }[] = []
   let i = 0
   let j = 0
   while (i < give.length && j < get.length) {
     const m = Math.min(give[i].v, get[j].v)
-    if (m >= 10) moves.push({ from: give[i].p, to: get[j].p, amount: Math.round(m / 10) * 10 })
+    if (m > 0) moves.push({ from: give[i].p, to: get[j].p, amount: m })
     give[i].v -= m
     get[j].v -= m
-    if (give[i].v < 1) i++
-    if (get[j].v < 1) j++
+    if (give[i].v === 0) i++
+    if (get[j].v === 0) j++
   }
-  return { balances: [...bal], moves }
+  return { rows, moves, pool, balances: rows.map((r) => [r.name, r.diff] as [string, number]) }
 }
 
 /** 일본 여행 준비물 기본 목록 */

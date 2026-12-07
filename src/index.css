@@ -5001,3 +5001,208 @@ html.kb-open .d2-bottom {
   justify-items: center;
   gap: 6px;
 }
+
+/* 11 · 경비(시안 K) */
+.bag-head {
+  min-height: 40px;
+  padding-top: 2px;
+}
+.bag-head p {
+  margin: 0;
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.receipt {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  margin: 12px 12px 0;
+  padding: 18px 16px 16px;
+  background: var(--paper-3);
+  border: 1px solid var(--line-soft);
+  /* 영수증 톱니 */
+  -webkit-mask: radial-gradient(circle 5px at 50% 0, transparent 98%, #000) 0 0 / 14px 51% repeat-x, radial-gradient(circle 5px at 50% 100%, transparent 98%, #000) 0 100% / 14px 51% repeat-x;
+  mask: radial-gradient(circle 5px at 50% 0, transparent 98%, #000) 0 0 / 14px 51% repeat-x, radial-gradient(circle 5px at 50% 100%, transparent 98%, #000) 0 100% / 14px 51% repeat-x;
+}
+.receipt-set {
+  position: absolute;
+  right: 14px;
+  top: 10px;
+  min-height: 36px;
+  text-decoration: underline;
+}
+.receipt-main {
+  display: grid;
+  gap: 2px;
+  padding-top: 14px;
+}
+.receipt-main small {
+  font-weight: 800;
+  font-size: 16px;
+}
+.receipt-main b {
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1.15;
+  text-decoration: underline 3px var(--vermilion);
+  text-underline-offset: 8px;
+}
+.receipt-main.is-over b {
+  color: var(--vermilion-dark);
+}
+.receipt-sub {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-2);
+}
+.receipt-sub b {
+  color: var(--ink);
+  margin-left: 6px;
+}
+.receipt-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.receipt-bar .bar {
+  flex: 1;
+}
+.receipt-bar .bar i {
+  background: var(--teal);
+}
+.receipt-bar .bar i.over {
+  background: var(--vermilion);
+}
+.money-settings-form {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.money-settings-form .err {
+  color: var(--vermilion-dark);
+}
+.exp-sec {
+  margin: 14px 12px 0;
+}
+.exp-sec h2 {
+  margin: 0 4px 6px;
+  font-size: 20px;
+}
+.exp-day-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 4px 4px;
+  border-bottom: 1.5px solid var(--line);
+  color: var(--ink-2);
+  font-weight: 700;
+  font-size: 14px;
+}
+.exp-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.exp-rows button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+}
+.exp-t,
+.exp-a {
+  display: grid;
+}
+.exp-a {
+  text-align: right;
+}
+.exp-t small,
+.exp-a small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.exp-t b {
+  font-size: 16px;
+}
+.exp-a b {
+  font-size: 17px;
+}
+.exp-cats summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--ink-2);
+}
+.settle-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 24px);
+  min-height: 56px;
+  margin: 14px 12px 6px;
+  padding: 0 16px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--paper-3);
+  color: var(--ink);
+  text-align: left;
+  font-size: 18px;
+}
+.settle-entry b {
+  flex: 1;
+}
+.center {
+  text-align: center;
+}
+.settle-view {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0;
+}
+.settle-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+.settle-head h2 {
+  margin: 0;
+}
+.settle-view > .link-btn {
+  justify-self: start;
+  margin: 0 16px;
+}
+.settle-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.settle-table th,
+.settle-table td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: right;
+}
+.settle-table th:first-child {
+  text-align: left;
+}
+.settle-table .plus {
+  color: var(--teal);
+  font-weight: 800;
+}
+.settle-table .minus {
+  color: var(--vermilion-dark);
+  font-weight: 800;
+}
