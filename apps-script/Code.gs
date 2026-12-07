@@ -9,6 +9,9 @@
  *  - 설정: 항목 | 값
  *  - 날짜: 순서 | 날짜 | 제목
  *  - 일정: ID | 날짜순서 | 시간 | 종류 | 이름 | 현지어 | 메모 | 위도 | 경도 | 주소 | 상세 | 지도링크 | 네이버링크 | 사진 | 사진출처 | 방문
+ *  - 경비: ID | 날짜순서(0=여행 전) | 항목 | 금액 | 통화 | 분류 | 낸 사람 | 나눌 사람 | 메모
+ *  - 준비물: ID | 묶음 | 내용 | 완료
+ *  - 바우처: ID | 종류 | 이름 | 날짜 | 예약번호 | 메모 | 링크 | 파일
  *
  * 시트에서 직접 고쳐도 onEdit 가 버전을 올려서 앱이 새로 불러온다.
  */
@@ -18,6 +21,17 @@ var SHEET_DAYS = '날짜';
 var SHEET_PLACES = '일정';
 var PLACE_HEADERS = ['ID', '날짜순서', '시간', '종류', '이름', '현지어', '메모', '위도', '경도', '주소', '상세', '지도링크', '네이버링크', '사진', '사진출처', '방문'];
 var KINDS = ['flight', 'train', 'stay', 'food', 'sight', 'shop'];
+var SHEET_EXP = '경비';
+var SHEET_CHECK = '준비물';
+var SHEET_VOUCH = '바우처';
+var EXP_HEADERS = ['ID', '날짜순서', '항목', '금액', '통화', '분류', '낸 사람', '나눌 사람', '메모'];
+var CHECK_HEADERS = ['ID', '묶음', '내용', '완료'];
+var VOUCH_HEADERS = ['ID', '종류', '이름', '날짜', '예약번호', '메모', '링크', '파일'];
+var EXP_CATS = ['food', 'move', 'stay', 'shop', 'ticket', 'etc'];
+var VOUCH_KINDS = ['flight', 'stay', 'rail', 'ticket', 'etc'];
+var MAX_EXP = 1000;
+var MAX_CHECK = 300;
+var MAX_VOUCH = 100;
 var PHOTO_FOLDER = '여행 퀘스트 사진';
 var MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 var MAX_PHOTOS = 400;
@@ -60,6 +74,22 @@ function setup() {
   ensureSheets_();
   photoFolder_();
   Logger.log('준비 완료. 버전 ' + getVersion_());
+}
+
+/** 새 탭(경비·준비물·바우처)을 만들고, 읽기→쓰기 왕복이 내용을 바꾸지 않는지 확인한다. */
+function upgradeSheets() {
+  ensureSheets_();
+  var before = readTrip_();
+  if (!before) { Logger.log('아직 저장된 일정이 없어요. 탭만 만들었어요.'); return; }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    writeTrip_(clean_(before));
+  } finally {
+    lock.releaseLock();
+  }
+  var after = readTrip_();
+  Logger.log(JSON.stringify(before) === JSON.stringify(after) ? '왕복 확인: 내용 그대로' : '왕복 차이 있음! 전: ' + JSON.stringify(before).slice(0, 800) + ' / 후: ' + JSON.stringify(after).slice(0, 800));
 }
 
 // ───────── 버전 ─────────
@@ -122,7 +152,34 @@ function readTrip_() {
     });
   }
 
+  var rows_ = function (name) {
+    var sh = ss.getSheetByName(name);
+    return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues() : [];
+  };
+  var expenses = rows_(SHEET_EXP).filter(function (r) { return r[0] && r[2] !== ''; }).map(function (r) {
+    return {
+      id: String(r[0]), day: Number(r[1]) - 1, title: String(r[2]), amount: Number(r[3]) || 0,
+      cur: r[4] === 'KRW' ? 'KRW' : 'JPY', cat: EXP_CATS.indexOf(String(r[5])) >= 0 ? String(r[5]) : 'etc',
+      payer: String(r[6] || ''), split: String(r[7] || '').split(',').map(function (x) { return x.trim(); }).filter(String),
+      memo: String(r[8] || ''),
+    };
+  });
+  var checklist = rows_(SHEET_CHECK).filter(function (r) { return r[0] && r[2] !== ''; }).map(function (r) {
+    return { id: String(r[0]), group: String(r[1] || ''), text: String(r[2]), done: bool_(r[3]) };
+  });
+  var vouchers = rows_(SHEET_VOUCH).filter(function (r) { return r[0] && r[2] !== ''; }).map(function (r) {
+    return {
+      id: String(r[0]), kind: VOUCH_KINDS.indexOf(String(r[1])) >= 0 ? String(r[1]) : 'etc', title: String(r[2]),
+      date: dateStr_(r[3]), code: String(r[4] || ''), memo: String(r[5] || ''), link: String(r[6] || ''), file: String(r[7] || ''),
+    };
+  });
+
   return {
+    expenses: expenses,
+    checklist: checklist,
+    vouchers: vouchers,
+    rate: Number(s['환율']) || 0,
+    budget: Number(s['예산']) || 0,
     title: String(s['제목'] || ''),
     tagline: String(s['한줄소개'] || ''),
     travelers: String(s['여행자'] || ''),
@@ -164,6 +221,7 @@ function writeTrip_(t) {
     ['제목', t.title], ['한줄소개', t.tagline], ['여행자', t.travelers], ['지역', t.region],
     ['샘플', t.isSample], ['예시경로', t.routeIsExample],
     ['표지사진', t.cover.image], ['표지출처', t.cover.credit],
+    ['환율', t.rate], ['예산', t.budget],
   ];
   set.clearContents();
   set.getRange(1, 1, rows.length, 2).setValues(rows);
@@ -190,11 +248,31 @@ function writeTrip_(t) {
   });
   placeSheet.getRange(1, 3, pRows.length, 1).setNumberFormat('@'); // 시간이 날짜로 바뀌지 않게
   placeSheet.getRange(1, 1, pRows.length, PLACE_HEADERS.length).setValues(pRows);
+
+  writeRows_(ss, SHEET_EXP, EXP_HEADERS, t.expenses.map(function (x) {
+    return [x.id, x.day + 1, x.title, x.amount, x.cur, x.cat, x.payer, x.split.join(', '), x.memo];
+  }), [3]);
+  writeRows_(ss, SHEET_CHECK, CHECK_HEADERS, t.checklist.map(function (x) {
+    return [x.id, x.group, x.text, x.done];
+  }), []);
+  writeRows_(ss, SHEET_VOUCH, VOUCH_HEADERS, t.vouchers.map(function (x) {
+    return [x.id, x.kind, x.title, x.date, x.code, x.memo, x.link, x.file];
+  }), [4, 5]);
+}
+
+/** 머리줄 + 내용. textCols(1부터)는 글자로 저장(날짜·예약번호가 숫자/날짜로 바뀌지 않게). */
+function writeRows_(ss, name, headers, rows, textCols) {
+  var sh = ss.getSheetByName(name);
+  sh.clearContents();
+  var all = [headers].concat(rows);
+  textCols.forEach(function (c) { sh.getRange(1, c, all.length, 1).setNumberFormat('@'); });
+  sh.getRange(1, 1, all.length, headers.length).setValues(all);
 }
 
 function ensureSheets_() {
   var ss = SpreadsheetApp.getActive();
-  [[SHEET_SETTINGS, ['항목', '값']], [SHEET_DAYS, ['순서', '날짜', '제목']], [SHEET_PLACES, PLACE_HEADERS]].forEach(function (x) {
+  [[SHEET_SETTINGS, ['항목', '값']], [SHEET_DAYS, ['순서', '날짜', '제목']], [SHEET_PLACES, PLACE_HEADERS],
+   [SHEET_EXP, EXP_HEADERS], [SHEET_CHECK, CHECK_HEADERS], [SHEET_VOUCH, VOUCH_HEADERS]].forEach(function (x) {
     var sh = ss.getSheetByName(x[0]);
     if (!sh) {
       sh = ss.insertSheet(x[0]);
@@ -209,7 +287,31 @@ function clean_(trip) {
   if (!trip || typeof trip !== 'object') throw new Error('일정 데이터가 비어 있어요.');
   var days = Array.isArray(trip.days) ? trip.days.slice(0, MAX_DAYS) : [];
   var count = 0;
+  var idOf = function (v) { return /^[A-Za-z0-9_-]{1,40}$/.test(String(v)) ? String(v) : 'x' + Utilities.getUuid().slice(0, 8); };
+  var list = function (v, max) { return Array.isArray(v) ? v.slice(0, max).filter(function (x) { return x && typeof x === 'object'; }) : []; };
   return {
+    expenses: list(trip.expenses, MAX_EXP).map(function (x) {
+      return {
+        id: idOf(x.id), day: Math.max(-1, Math.min(MAX_DAYS, Math.floor(Number(x.day)) || 0)),
+        title: str_(x.title, 80) || '지출', amount: num_(x.amount, 0, 1e10) || 0,
+        cur: x.cur === 'KRW' ? 'KRW' : 'JPY', cat: EXP_CATS.indexOf(x.cat) >= 0 ? x.cat : 'etc',
+        payer: str_(x.payer, 20).replace(/,/g, ' '),
+        split: (Array.isArray(x.split) ? x.split : []).slice(0, 20).map(function (n) { return str_(n, 20).replace(/,/g, ' '); }).filter(String),
+        memo: str_(x.memo, 300),
+      };
+    }),
+    checklist: list(trip.checklist, MAX_CHECK).map(function (x) {
+      return { id: idOf(x.id), group: str_(x.group, 30), text: str_(x.text, 100) || '할 일', done: !!x.done };
+    }),
+    vouchers: list(trip.vouchers, MAX_VOUCH).map(function (x) {
+      return {
+        id: idOf(x.id), kind: VOUCH_KINDS.indexOf(x.kind) >= 0 ? x.kind : 'etc', title: str_(x.title, 80) || '예약',
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '', code: str_(x.code, 60),
+        memo: str_(x.memo, 500), link: url_(x.link), file: ref_(x.file),
+      };
+    }),
+    rate: num_(trip.rate, 0, 100000) || 0,
+    budget: num_(trip.budget, 0, 1e11) || 0,
     title: str_(trip.title, 80),
     tagline: str_(trip.tagline, 160),
     travelers: str_(trip.travelers, 40),
@@ -294,15 +396,19 @@ function photoFolder_() {
 }
 
 function savePhoto_(dataUrl) {
-  var m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
-  if (!m) throw new Error('사진 형식이 맞지 않아요 (JPEG·PNG·WEBP).');
+  var m = /^data:(?:image|application)\/(jpeg|png|webp|pdf);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) throw new Error('파일 형식이 맞지 않아요 (JPEG·PNG·WEBP·PDF).');
+  if (m[1] === 'pdf' && String(dataUrl).indexOf('data:application/pdf') !== 0) throw new Error('파일 형식이 맞지 않아요.');
+  if (m[1] !== 'pdf' && String(dataUrl).indexOf('data:image/') !== 0) throw new Error('파일 형식이 맞지 않아요.');
   var bytes = Utilities.base64Decode(m[2]);
   if (bytes.length > MAX_PHOTO_BYTES) throw new Error('사진이 너무 커요 (3MB 이하).');
   var folder = photoFolder_();
   var n = 0;
   var it = folder.getFiles();
   while (it.hasNext()) { it.next(); if (++n >= MAX_PHOTOS) throw new Error('사진이 너무 많아요. 안 쓰는 사진을 지워 주세요.'); }
-  var blob = Utilities.newBlob(bytes, 'image/' + m[1], 'photo-' + Date.now() + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]));
+  if (m[1] === 'pdf' && Utilities.newBlob(bytes.slice(0, 5)).getDataAsString() !== '%PDF-') throw new Error('PDF 파일이 아니에요.');
+  var type = m[1] === 'pdf' ? 'application/pdf' : 'image/' + m[1];
+  var blob = Utilities.newBlob(bytes, type, (m[1] === 'pdf' ? 'file-' : 'photo-') + Date.now() + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]));
   return 'drive:' + folder.createFile(blob).getId();
 }
 
@@ -325,6 +431,7 @@ function trashUnusedPhotos_(t) {
   var used = {};
   if (t.cover.image) used[t.cover.image.slice(6)] = true;
   t.days.forEach(function (d) { d.places.forEach(function (p) { if (p.photo) used[p.photo.slice(6)] = true; }); });
+  t.vouchers.forEach(function (v) { if (v.file) used[v.file.slice(6)] = true; });
   var cutoff = Date.now() - 60 * 60 * 1000;
   var it = photoFolder_().getFiles();
   while (it.hasNext()) {

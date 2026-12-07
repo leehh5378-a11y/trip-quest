@@ -38,6 +38,23 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
  * 세 갈래 합치기: base(공통 조상)에서 내가 바꾼 것은 내 것을, 아니면 상대 것을 쓴다.
  * 장소 단위로 합치므로 둘이 서로 다른 장소를 고치면 둘 다 살아남는다.
  */
+/** id 목록 세 갈래 합치기: 내가 고친 항목은 내 것, 상대가 새로 넣은 건 더하고, 상대가 지운 건(내가 안 고쳤으면) 뺀다. */
+export function mergeList<T extends { id: string }>(base: T[] = [], ours: T[] = [], theirs: T[] = []): T[] {
+  const B = new Map(base.map((x) => [x.id, x]))
+  const O = new Map(ours.map((x) => [x.id, x]))
+  const T = new Map(theirs.map((x) => [x.id, x]))
+  const out: T[] = []
+  for (const o of ours) {
+    const b = B.get(o.id)
+    const t = T.get(o.id)
+    const mine = !b || !same(o, b)
+    if (!t && b && !mine) continue // 상대가 지움
+    out.push(mine ? o : (t ?? o))
+  }
+  for (const t of theirs) if (!O.has(t.id) && !B.has(t.id)) out.push(t)
+  return out
+}
+
 export function mergeTrips(base: Trip, ours: Trip, theirs: Trip): Trip {
   const pick = <K extends keyof Trip>(k: K) => (same(ours[k], base[k]) ? theirs[k] : ours[k])
   const shape = (t: Trip) => t.days.map((d) => [d.date, d.title, d.places.map((p) => p.id)])
@@ -77,6 +94,11 @@ export function mergeTrips(base: Trip, ours: Trip, theirs: Trip): Trip {
   }))
 
   return {
+    expenses: mergeList(base.expenses, ours.expenses, theirs.expenses),
+    checklist: mergeList(base.checklist, ours.checklist, theirs.checklist),
+    vouchers: mergeList(base.vouchers, ours.vouchers, theirs.vouchers),
+    rate: pick('rate'),
+    budget: pick('budget'),
     title: pick('title'),
     tagline: pick('tagline'),
     travelers: pick('travelers'),

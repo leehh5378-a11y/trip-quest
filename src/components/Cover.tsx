@@ -12,6 +12,7 @@ export default function Cover({
   onEdit,
   onRecs,
   onBook,
+  onBag,
 }: {
   store: TripStore
   trip: Trip
@@ -19,6 +20,7 @@ export default function Cover({
   onEdit: () => void
   onRecs: () => void
   onBook: () => void
+  onBag: () => void
 }) {
   const pr = progress(trip)
   const st = stats(trip)
@@ -88,6 +90,9 @@ export default function Cover({
           </div>
           <button className="btn btn-paper2" onClick={onBook}>
             📒 도장 책 · 배지 · 결과 카드
+          </button>
+          <button className="btn btn-paper2" onClick={onBag}>
+            🎒 여행 가방 (경비·준비물·바우처)
           </button>
         </div>
         {trip.cover.image && trip.cover.credit && <p className="credit">표지 사진 {trip.cover.credit}</p>}

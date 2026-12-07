@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Bag from './components/Bag'
 import Book from './components/Book'
 import Cover from './components/Cover'
 import Editor from './components/Editor'
@@ -13,6 +14,7 @@ type Screen =
   | { name: 'edit'; focus?: string }
   | { name: 'recs'; day?: number; from: 'cover' | 'edit' }
   | { name: 'book'; from: 'cover' | 'play' }
+  | { name: 'bag' }
 
 export default function App() {
   const store = useTrip()
@@ -73,6 +75,7 @@ export default function App() {
           onEdit={() => setScreen({ name: 'edit' })}
           onRecs={() => setScreen({ name: 'recs', from: 'cover' })}
           onBook={() => setScreen({ name: 'book', from: 'cover' })}
+          onBag={() => setScreen({ name: 'bag' })}
         />
       )}
       {screen.name === 'play' && (
@@ -110,6 +113,7 @@ export default function App() {
           }}
         />
       )}
+      {screen.name === 'bag' && <Bag store={store} trip={trip} onBack={() => setScreen({ name: 'cover' })} />}
       {screen.name === 'book' && (
         <Book
           store={store}
