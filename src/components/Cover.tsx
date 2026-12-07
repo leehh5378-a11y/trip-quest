@@ -1,6 +1,7 @@
 import type { TripStore } from '../store'
 import type { Trip } from '../types'
 import { dateRange, progress } from '../util'
+import { earned, level, stats } from '../game'
 import Photo from './Photo'
 import SaveBadge from './SaveBadge'
 
@@ -10,14 +11,19 @@ export default function Cover({
   onPlay,
   onEdit,
   onRecs,
+  onBook,
 }: {
   store: TripStore
   trip: Trip
   onPlay: () => void
   onEdit: () => void
   onRecs: () => void
+  onBook: () => void
 }) {
   const pr = progress(trip)
+  const st = stats(trip)
+  const lv = level(st)
+  const nb = earned(st).length
   const started = pr.done > 0
   return (
     <main className="cover screen">
@@ -59,6 +65,9 @@ export default function Cover({
           <div className="bar">
             <i style={{ width: `${pr.pct}%` }} />
           </div>
+          <button className="lv-line" onClick={onBook}>
+            <span className="num">LV.{lv.lv}</span> {lv.name} · 배지 {nb}개 <span aria-hidden>📒 ›</span>
+          </button>
         </div>
 
         {trip.isSample && (
@@ -77,6 +86,9 @@ export default function Cover({
               ✎ 일정 편집
             </button>
           </div>
+          <button className="btn btn-paper2" onClick={onBook}>
+            📒 도장 책 · 배지 · 결과 카드
+          </button>
         </div>
         {trip.cover.image && trip.cover.credit && <p className="credit">표지 사진 {trip.cover.credit}</p>}
       </section>

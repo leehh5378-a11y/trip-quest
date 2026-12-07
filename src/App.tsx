@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Book from './components/Book'
 import Cover from './components/Cover'
 import Editor from './components/Editor'
 import Recs from './components/Recs'
@@ -11,6 +12,7 @@ type Screen =
   | { name: 'play' }
   | { name: 'edit'; focus?: string }
   | { name: 'recs'; day?: number; from: 'cover' | 'edit' }
+  | { name: 'book'; from: 'cover' | 'play' }
 
 export default function App() {
   const store = useTrip()
@@ -70,6 +72,7 @@ export default function App() {
           onPlay={() => setScreen({ name: 'play' })}
           onEdit={() => setScreen({ name: 'edit' })}
           onRecs={() => setScreen({ name: 'recs', from: 'cover' })}
+          onBook={() => setScreen({ name: 'book', from: 'cover' })}
         />
       )}
       {screen.name === 'play' && (
@@ -82,6 +85,7 @@ export default function App() {
           setQuest={setQuest}
           onBack={() => setScreen({ name: 'cover' })}
           onEdit={(focus) => setScreen({ name: 'edit', focus })}
+          onBook={() => setScreen({ name: 'book', from: 'play' })}
         />
       )}
       {screen.name === 'edit' && (
@@ -102,6 +106,18 @@ export default function App() {
           onApplied={() => {
             setDay(0)
             setQuest(0)
+            setScreen({ name: 'play' })
+          }}
+        />
+      )}
+      {screen.name === 'book' && (
+        <Book
+          store={store}
+          trip={trip}
+          onBack={() => setScreen(screen.from === 'play' ? { name: 'play' } : { name: 'cover' })}
+          onOpen={(d, q) => {
+            setDay(d)
+            setQuest(q)
             setScreen({ name: 'play' })
           }}
         />

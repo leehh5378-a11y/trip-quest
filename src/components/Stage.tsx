@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { TripStore } from '../store'
 import { kindInfo, type Trip } from '../types'
 import { mapLink, routeLink, shortDate } from '../util'
+import { newBadges, type Badge } from '../game'
 import MapView from './MapView'
 import Photo from './Photo'
 import SaveBadge from './SaveBadge'
@@ -15,6 +16,7 @@ export default function Stage({
   setQuest,
   onBack,
   onEdit,
+  onBook,
 }: {
   store: TripStore
   trip: Trip
@@ -24,12 +26,14 @@ export default function Stage({
   setQuest: (i: number) => void
   onBack: () => void
   onEdit: (placeId?: string) => void
+  onBook: () => void
 }) {
   const d = trip.days[day]
   const places = d?.places ?? []
   const p = places[quest]
   const [stamp, setStamp] = useState(false)
   const [cleared, setCleared] = useState(false)
+  const [badges, setBadges] = useState<Badge[]>([])
   const stripRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -39,13 +43,16 @@ export default function Stage({
   const toggleDone = () => {
     if (!p) return
     const next = !p.done
-    store.update((t) => ({
+    const mark = (t: Trip): Trip => ({
       ...t,
       days: t.days.map((x, i) =>
         i !== day ? x : { ...x, places: x.places.map((y) => (y.id === p.id ? { ...y, done: next } : y)) },
       ),
-    }))
+    })
+    store.update(mark)
     if (next) {
+      const nb = newBadges(trip, mark(trip))
+      if (nb.length) window.setTimeout(() => setBadges(nb), 800)
       setStamp(true)
       window.setTimeout(() => setStamp(false), 900)
       const allDone = places.every((y) => (y.id === p.id ? true : y.done))
@@ -212,10 +219,46 @@ export default function Stage({
                 다음 스테이지 ▶
               </button>
             ) : (
-              <button className="btn btn-gold btn-big" onClick={() => setCleared(false)}>
-                모험 완료 🎉
+              <button
+                className="btn btn-gold btn-big"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setCleared(false)
+                  onBook()
+                }}
+              >
+                모험 완료 🎉 도장 책 보기
               </button>
             )}
+          </div>
+        </div>
+      )}
+      {badges.length > 0 && !cleared && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="배지 획득" onClick={() => setBadges([])}>
+          <div className="clear-card badge-pop">
+            <p className="clear-small">NEW BADGE</p>
+            <div className="badge-pop-icons" aria-hidden>
+              {badges.map((b) => (
+                <span key={b.id}>{b.icon}</span>
+              ))}
+            </div>
+            <p className="clear-big">{badges.map((b) => b.name).join(' · ')}</p>
+            <p>{badges.map((b) => b.desc).join(' · ')} · +{badges.length * 30}XP</p>
+            <div className="row-2btn">
+              <button className="btn btn-gold" onClick={() => setBadges([])}>
+                좋아요!
+              </button>
+              <button
+                className="btn btn-paper"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setBadges([])
+                  onBook()
+                }}
+              >
+                📒 도장 책
+              </button>
+            </div>
           </div>
         </div>
       )}
