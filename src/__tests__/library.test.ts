@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  LEGACY_LOCAL_ID, SAMPLE_ID, bootstrap, legacyLocalMeta, confirmDraft, draftToTrip, emptyLib, newDraft, openDrafts, readLib, sharedId,
+  LEGACY_LOCAL_ID, SAMPLE_ID, bootstrap, changeDraftCity, draftWindows, legacyLocalMeta, validStep, confirmDraft, draftToTrip, emptyLib, newDraft, openDrafts, readLib, sharedId,
   stepProblem, summarize, syncDraftDays, tripLength, writeLib, type Draft,
 } from '../library'
 import { memStorage } from './memStorage'
@@ -138,5 +138,48 @@ describe('confirmDraft', () => {
     const one = confirmDraft(lib, 'a', s, now)
     writeLib(s, one.lib)
     expect(readLib(s)).toEqual(one.lib)
+  })
+})
+
+describe('04단계 초안 규칙', () => {
+  const withItems = () => {
+    const d = filled()
+    return { ...d, days: d.days.map((x, i) => (i === 3 ? { ...x, items: [{ id: 'v1', venueId: 'ok-sunset-beach', name: '선셋비치' }] } : x)) }
+  }
+  it('기간을 줄이면 빠진 날의 장소를 버리지 않고 orphans 로', () => {
+    let n = 100
+    const d = syncDraftDays({ ...withItems(), depart: { date: '2027-01-12', time: '16:00' } }, () => `x${++n}`)
+    expect(d.days).toHaveLength(3)
+    expect(d.orphans).toEqual([expect.objectContaining({ venueId: 'ok-sunset-beach', from: '2027-01-13', why: 'dates', regionId: 'okinawa' })])
+  })
+  it('도시를 바꾸면 이전 도시의 꼭 가기는 빼고, 담은 장소는 정리 대상으로', () => {
+    const d = { ...withItems(), pinned: [{ venueId: 'ok-churaumi', name: '추라우미', regionId: 'okinawa' }] }
+    const e = changeDraftCity(d, 'tokyo', '도쿄')
+    expect(e.pinned).toEqual([])
+    expect(e.days.every((x) => x.items.length === 0)).toBe(true)
+    expect(e.orphans).toEqual([
+      expect.objectContaining({ venueId: 'ok-sunset-beach', why: 'city' }),
+      // 날짜에 넣지 않은 꼭 가기도 알림 목록에
+      expect.objectContaining({ venueId: 'ok-churaumi', why: 'city', regionId: 'okinawa' }),
+    ])
+    expect(changeDraftCity(e, 'tokyo', '도쿄')).toBe(e)
+  })
+  it('재접속하면 직전 유효 단계로', () => {
+    expect(validStep({ ...filled(), step: 4 })).toBe(4)
+    expect(validStep({ ...filled(), step: 4, pace: '' })).toBe(2)
+    expect(validStep({ ...newDraft('z', now), step: 3 })).toBe(1)
+  })
+  it('첫날·마지막 날 가용 시간(추정)', () => {
+    const base = { arrive: { date: '2027-01-10', time: '13:00' }, depart: { date: '2027-01-13', time: '16:00' } }
+    const t = draftWindows({ ...base, transport: 'transit' })
+    expect(t.first).toMatchObject({ at: '15:00', kind: 'normal' })
+    expect(t.last).toMatchObject({ at: '13:00', kind: 'normal' })
+    expect(draftWindows({ ...base, transport: 'undecided' }).first?.at).toBe('15:30')
+    expect(draftWindows({ ...base, arrive: { date: '2027-01-10', time: '21:30' }, transport: 'transit' }).first?.kind).toBe('late')
+    expect(draftWindows({ ...base, arrive: { date: '2027-01-10', time: '00:40' }, transport: 'transit' }).first?.kind).toBe('dawn')
+    expect(draftWindows({ ...base, depart: { date: '2027-01-13', time: '10:00' }, transport: 'transit' }).last?.kind).toBe('early')
+    const same = draftWindows({ arrive: { date: '2027-01-10', time: '10:00' }, depart: { date: '2027-01-10', time: '15:00' }, transport: 'transit' })
+    expect(same.sameDay).toBe(true)
+    expect(same.last?.kind).toBe('tight')
   })
 })

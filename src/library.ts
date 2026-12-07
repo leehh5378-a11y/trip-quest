@@ -1,3 +1,4 @@
+import { spotById } from './data/places'
 import { regionById } from './regions'
 import type { Pace } from './recs/plan'
 import type { Place, Trip } from './types'
@@ -61,14 +62,26 @@ export interface Draft {
   /** 별 준 취향(최우선). prefs 안에 있어야 한다 */
   topPref: string
   /** '꼭 가기'로 고정한 후보 */
-  pinned: { venueId: string; name: string; regionId: string }[]
+  pinned: { venueId: string; name: string; regionId: string; areaId?: string }[]
   days: DraftDay[]
   activeDay: number
+  /** 날짜를 줄이거나 도시를 바꿔서 일차에서 빠진 장소. 사용자가 다시 배치하거나 직접 정리한다 */
+  orphans?: Orphan[]
+  /** conditions: STEP 1~4 / places: 조건 저장 후 장소 고르기 */
+  phase?: 'conditions' | 'places'
   /** 확정해서 만든 여행 ID. 있으면 다시 확정해도 새로 만들지 않는다 */
   confirmedTripId?: string
 }
 
 /** trip: 확정 여행 / draft: 작성 중인 초안 / sample: 예시 일정 둘러보기(목록에 넣지 않는다) */
+export interface Orphan extends DraftItem {
+  /** 원래 있던 날짜 */
+  from: string
+  regionId: string
+  /** dates: 기간이 줄어서 / city: 도시를 바꿔서(새 도시에는 다시 넣을 수 없음) */
+  why: 'dates' | 'city'
+}
+
 export type Active = { kind: 'trip' | 'draft' | 'sample'; id: string }
 
 export interface Lib {
@@ -183,7 +196,10 @@ export function tripLength(d: Pick<Draft, 'arrive' | 'depart'>): { nights: numbe
   return { nights, days: nights + 1 }
 }
 
-/** 날짜가 바뀌면 일차를 다시 만든다. 같은 날짜의 담은 장소는 그대로 둔다. */
+/**
+ * 날짜가 바뀌면 일차를 다시 만든다. 같은 날짜의 담은 장소는 그대로 둔다.
+ * 기간 밖으로 빠진 날에 담아 둔 장소는 버리지 않고 orphans 로 옮긴다(STEP 4 에서 알리고 사용자가 정리).
+ */
 export function syncDraftDays(d: Draft, mkId: () => string): Draft {
   const len = tripLength(d)
   if (!len) return d
@@ -193,7 +209,96 @@ export function syncDraftDays(d: Draft, mkId: () => string): Draft {
     days.push(d.days.find((x) => x.date === date) ?? { id: mkId(), date, items: [] })
   }
   const same = days.length === d.days.length && days.every((x, i) => x === d.days[i])
-  return same ? d : { ...d, days, activeDay: Math.min(d.activeDay, days.length - 1) }
+  if (same) return d
+  const dropped: Orphan[] = d.days
+    .filter((x) => !days.includes(x))
+    .flatMap((x) => x.items.map((it) => ({ ...it, from: x.date, regionId: d.regionId, why: 'dates' as const })))
+  return {
+    ...d,
+    days,
+    activeDay: Math.min(d.activeDay, days.length - 1),
+    orphans: dropped.length ? [...(d.orphans ?? []), ...dropped] : d.orphans,
+  }
+}
+
+/**
+ * 도시를 바꾼다. 이전 도시의 '꼭 가기'는 적용하지 않고, 일차에 담아 둔 장소는 orphans(why: city)로 옮겨 알린다.
+ */
+export function changeDraftCity(d: Draft, regionId: string, regionName: string): Draft {
+  if (d.regionId === regionId) return d
+  const moved: Orphan[] = d.days.flatMap((x) => x.items.map((it) => ({ ...it, from: x.date, regionId: d.regionId, why: 'city' as const })))
+  // 예전 도시의 '꼭 가기'도 알림 목록으로(날짜에 넣은 적 없는 곳만)
+  const placed = new Set(moved.map((m) => m.venueId))
+  const droppedPins: Orphan[] = d.pinned
+    .filter((x) => x.regionId !== regionId && !placed.has(x.venueId))
+    .map((x) => ({ id: `pin-${x.venueId}`, venueId: x.venueId, name: x.name, from: '', regionId: x.regionId, why: 'city' as const }))
+  return {
+    ...d,
+    regionId,
+    regionName,
+    pinned: d.pinned.filter((x) => x.regionId === regionId),
+    days: d.days.map((x) => (x.items.length ? { ...x, items: [] } : x)),
+    // 예전 도시의 '기간' 미정리 항목도 새 도시에는 다시 넣을 수 없다
+    orphans: [...(d.orphans ?? []).map((o) => (o.regionId !== regionId ? { ...o, why: 'city' as const } : o)), ...moved, ...droppedPins],
+  }
+}
+
+/** 지금 값으로 갈 수 있는 가장 먼 단계(저장된 단계보다 앞으로는 안 감). 새로고침·재접속 때 직전 유효 단계로 돌아온다 */
+export function validStep(d: Draft): Draft['step'] {
+  let s: Draft['step'] = 1
+  for (const n of [2, 3, 4] as const) if (n <= d.step && !stepProblem(d, n - 1)) s = n
+  return s
+}
+
+/** HH:MM ↔ 분 */
+const toMin = (t: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+const fmt = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const roundUp30 = (m: number) => Math.ceil(m / 30) * 30
+const roundDown30 = (m: number) => Math.floor(m / 30) * 30
+
+/**
+ * 첫날·마지막 날 일정에 쓸 수 있는 시간(추정).
+ * - 첫날: 도착 + 입국·짐 찾기 1시간 + 시내 이동 1시간(이동수단 미정이면 1~1.5시간으로 넓게)
+ * - 마지막 날: 출발 2시간 전 공항 도착 + 공항 이동 1시간(렌터카는 반납 포함 1.5시간, 미정이면 1.5시간)
+ * 실제 이동시간이 아니라 기본값이라 화면에 '추정'으로 표시한다.
+ */
+export interface DayWindow {
+  /** 이 시각부터(첫날) 또는 이 시각까지(마지막 날) */
+  at: string
+  text: string
+  kind: 'normal' | 'late' | 'dawn' | 'early' | 'tight'
+}
+export function draftWindows(d: Pick<Draft, 'arrive' | 'depart' | 'transport'>): { first?: DayWindow; last?: DayWindow; sameDay: boolean; estimate: string } {
+  const len = tripLength(d)
+  const sameDay = len?.nights === 0
+  const undecided = !d.transport || d.transport === 'undecided'
+  const inBuf = undecided ? 150 : 120
+  const outBuf = d.transport === 'transit' ? 180 : 210
+  const estimate = undecided
+    ? '이동수단이 미정이라 공항 이동을 넉넉히 잡은 추정치예요. 정하면 다시 계산해요.'
+    : `입국·공항 이동 ${inBuf / 60}시간, 귀국 전 ${outBuf / 60}시간을 잡은 추정치예요.`
+  const a = toMin(d.arrive.time)
+  const b = toMin(d.depart.time)
+  let first: DayWindow | undefined
+  let last: DayWindow | undefined
+  if (a != null) {
+    const from = roundUp30(a + inBuf)
+    if (a < 5 * 60) first = { at: fmt(Math.max(from, 8 * 60)), text: '새벽 도착이라 숙소 체크인 전이에요. 짐 보관 후 아침부터 가볍게.', kind: 'dawn' }
+    else if (from >= 20 * 60) first = { at: fmt(Math.min(from, 23 * 60 + 30)), text: '늦은 도착이라 첫날은 숙소 이동과 저녁 정도만.', kind: 'late' }
+    else first = { at: fmt(from), text: `도착 후 입국·공항 이동을 고려해 ${fmt(from)}쯤부터`, kind: 'normal' }
+  }
+  if (b != null) {
+    const until = roundDown30(b - outBuf)
+    if (until <= 9 * 60) last = { at: fmt(Math.max(until, 0)), text: '이른 귀국이라 마지막 날은 공항 이동만.', kind: 'early' }
+    else last = { at: fmt(until), text: `귀국편 탑승 준비를 고려해 ${fmt(until)}쯤까지`, kind: 'normal' }
+  }
+  if (sameDay && a != null && b != null && roundDown30(b - outBuf) - roundUp30(a + inBuf) < 120) {
+    last = { at: last?.at ?? '', text: '같은 날 귀국이라 시내에서 쓸 시간이 2시간도 안 돼요.', kind: 'tight' }
+  }
+  return { first, last, sameDay, estimate }
 }
 
 /** 다음 단계로 갈 수 있는지. 문제가 있으면 그 이유 */
@@ -215,7 +320,11 @@ export function draftToTrip(d: Draft): Trip {
   const n = len?.days ?? 1
   const name = d.regionName || regionById(d.regionId)?.ko || '새 여행'
   const days = (d.days.length ? d.days : [{ id: 'd1', date: d.arrive.date, items: [] }]).map((day, i) => {
-    const places: Place[] = day.items.map((it) => ({ id: it.id, venueId: it.venueId, time: '', kind: 'sight', name: it.name }))
+    // 장소 사전에 있는 곳이면 종류·대략 위치·메모를 함께(우리 자료)
+    const places: Place[] = day.items.map((it) => {
+      const s = spotById(it.venueId)?.spot
+      return { id: it.id, venueId: it.venueId, time: '', kind: s?.kind ?? 'sight', name: it.name, localName: s?.ja, memo: s?.note, lat: s?.lat, lng: s?.lng }
+    })
     if (i === 0 && d.arrive.time)
       places.unshift({ id: `${day.id}-arrive`, time: d.arrive.time, kind: 'flight', name: `${name} 도착` })
     if (i === n - 1 && d.depart.time)
