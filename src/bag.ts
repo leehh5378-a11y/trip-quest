@@ -1,4 +1,4 @@
-import { newId, type CheckItem, type Expense, type Trip } from './types'
+import { newId, type CheckItem, type Expense, type Trip, type Voucher } from './types'
 
 /** 기본 환율(100엔 = 원). 여행 전에 [경비 → 환율]에서 그날 환율로 바꾸면 된다. */
 export const DEFAULT_RATE = 900
@@ -101,4 +101,10 @@ export function templateItems(existing: CheckItem[]): CheckItem[] {
   return Object.entries(CHECK_TEMPLATE).flatMap(([group, texts]) =>
     texts.filter((text) => !have.has(text)).map((text) => ({ id: newId(), group, text, done: false })),
   )
+}
+
+/** 오늘 꺼낼 예약 → 다가오는 예약(날짜·시각 순) → 지난 예약 → 날짜 없음 */
+export function voucherOrder(list: Voucher[], today: string): Voucher[] {
+  const rank = (v: Voucher) => (!v.date ? 3 : v.date === today ? 0 : v.date > today ? 1 : 2)
+  return [...list].sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || (a.time ?? '').localeCompare(b.time ?? ''))
 }

@@ -5360,3 +5360,105 @@ html.kb-open .d2-bottom {
 .ck-add h3 {
   margin: 0;
 }
+
+/* ── 예약 보관함(시안 M) ── */
+.vc {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 24px;
+}
+.vc-title {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+.vc .ticket {
+  padding: 0;
+  border-left: 5px solid var(--teal);
+}
+.vc .vk-stay {
+  border-left-color: var(--vermilion);
+}
+.vc .vk-rail,
+.vc .vk-ticket {
+  border-left-color: var(--gold, #b8892f);
+}
+.ticket-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ticket-kind {
+  grid-column: 1;
+  font-size: 12px;
+  color: var(--teal);
+  font-weight: 700;
+}
+.ticket-kind em {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--vermilion);
+  color: #fff;
+  font-style: normal;
+  font-size: 11px;
+}
+.ticket-name {
+  grid-column: 1;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.ticket-date {
+  grid-column: 1;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.ticket-chev {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  font-size: 20px;
+  color: var(--ink-2);
+}
+.ticket-body {
+  display: grid;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+.ticket-body .code-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.ticket-body .code {
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.ticket-cut {
+  border-top: 1.5px dashed var(--line);
+  margin: 2px -16px;
+}
+.vc-note {
+  margin: 0;
+}
+.vf-when {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.note.warn {
+  background: color-mix(in srgb, var(--vermilion) 8%, transparent);
+  border-radius: var(--r-btn);
+  padding: 8px 10px;
+}

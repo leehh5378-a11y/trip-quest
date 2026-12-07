@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { budgetOf, checkMoneyInput, DEFAULT_RATE, money, people, rateOf, settle, templateItems, toKRW, won } from '../bag'
+import { budgetOf, checkMoneyInput, DEFAULT_RATE, money, people, rateOf, settle, templateItems, toKRW, voucherOrder, won } from '../bag'
 import { useBackLayer } from '../nav'
 import { NO_DAY, dayIdAt } from '../normalize'
-import { compressImage, rememberPhoto, usePhoto } from '../photos'
+import { compressImage, loadPhoto, rememberPhoto } from '../photos'
 import type { TripStore } from '../store'
 import { EXP_CATS, newId, VOUCHER_KINDS, type CheckItem, type Currency, type ExpCat, type Expense, type Trip, type Voucher, type VoucherKind } from '../types'
 import { shortDate, toDateStr } from '../util'
@@ -648,18 +648,27 @@ function Checklist({ store, trip }: { store: TripStore; trip: Trip }) {
   )
 }
 
-// ───────────────────────── 바우처 ─────────────────────────
+// ───────────────────────── 바우처(시안 M) ─────────────────────────
+const WD = ['일', '월', '화', '수', '목', '금', '토']
+const vDate = (v: Voucher) => {
+  if (!v.date) return '날짜 없음'
+  const d = new Date(v.date + 'T12:00:00')
+  return `${d.getMonth() + 1}.${d.getDate()} (${WD[d.getDay()]})${v.time ? ` ${v.time}` : ''}`
+}
 function Vouchers({ store, trip }: { store: TripStore; trip: Trip }) {
-  const list = useMemo(() => [...(trip.vouchers ?? [])].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')), [trip.vouchers])
+  const today = toDateStr(new Date())
+  const list = useMemo(() => voucherOrder(trip.vouchers ?? [], today), [trip.vouchers, today])
   const [edit, setEdit] = useState<Voucher | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
   useBackLayer(!!edit, () => setEdit(null))
-  const [copied, setCopied] = useState('')
+  const [copied, setCopied] = useState<{ id: string; ok: boolean } | null>(null)
   const save = (v: Voucher) => {
     store.update((t) => {
       const cur = t.vouchers ?? []
       return { ...t, vouchers: cur.some((x) => x.id === v.id) ? cur.map((x) => (x.id === v.id ? v : x)) : [...cur, v] }
     })
     setEdit(null)
+    setOpenId(v.id)
   }
   const remove = (id: string) => {
     store.update((t) => ({ ...t, vouchers: (t.vouchers ?? []).filter((x) => x.id !== id) }))
@@ -668,61 +677,97 @@ function Vouchers({ store, trip }: { store: TripStore; trip: Trip }) {
   const copy = async (v: Voucher) => {
     try {
       await navigator.clipboard.writeText(v.code)
-      setCopied(v.id)
-      window.setTimeout(() => setCopied(''), 1500)
+      setCopied({ id: v.id, ok: true })
     } catch {
-      /* 복사 안 되면 길게 눌러 복사 */
+      setCopied({ id: v.id, ok: false })
     }
+    window.setTimeout(() => setCopied(null), 2500)
+  }
+  const shown = openId ?? list[0]?.id
+  const dayNo = (v: Voucher) => {
+    const i = trip.days.findIndex((d) => d.date === v.date)
+    return i >= 0 ? ` · ${i + 1}일차` : ''
   }
 
+  if (edit)
+    return (
+      <VoucherForm
+        store={store}
+        trip={trip}
+        value={edit}
+        onSave={save}
+        onCancel={() => setEdit(null)}
+        onDelete={(trip.vouchers ?? []).some((x) => x.id === edit.id) ? () => remove(edit.id) : undefined}
+      />
+    )
+
   return (
-    <>
-      <p className="note warn">⚠ 일정 링크를 아는 사람은 예약 번호와 첨부 파일을 볼 수 있어요. 여권 번호·카드 번호는 적지 마세요.</p>
-      {edit ? (
-        <VoucherForm store={store} value={edit} onSave={save} onCancel={() => setEdit(null)} onDelete={list.some((x) => x.id === edit.id) ? () => remove(edit.id) : undefined} />
-      ) : (
-        <button className="btn btn-coral btn-big wide-in" onClick={() => setEdit({ id: newId(), kind: 'flight', title: '', date: trip.days[0]?.date ?? '', code: '', memo: '', link: '', file: '' })}>
-          + 예약 넣기
-        </button>
-      )}
+    <section className="vc">
+      <h2 className="vc-title">예약 보관함</h2>
+      {!list.length && <p className="note">항공권·숙소·패스 예약 번호와 확인서(사진·PDF)를 모아 두면 현지에서 바로 꺼내 볼 수 있어요.</p>}
       {list.map((v) => {
         const k = VOUCHER_KINDS.find((x) => x.id === v.kind) ?? VOUCHER_KINDS[VOUCHER_KINDS.length - 1]
+        const open = shown === v.id
+        const isToday = v.date === today
         return (
-          <article className="card panel voucher" key={v.id}>
-            <div className="voucher-top">
-              <span className="chip">
-                {k.icon} {k.ko}
+          <article className={`ticket vk-${v.kind}${open ? ' is-open' : ''}`} key={v.id}>
+            <button className="ticket-head" aria-expanded={open} onClick={() => setOpenId(open ? '' : v.id)}>
+              <span className="ticket-kind">
+                <span aria-hidden>{k.icon}</span> | {k.ko}
+                {isToday && <em>오늘</em>}
               </span>
-              <span className="num">{v.date ? shortDate(v.date) : '날짜 없음'}</span>
-            </div>
-            <h3>{v.title}</h3>
-            {v.code && (
-              <div className="code-row">
-                <span>예약 번호</span>
-                <b className="code">{v.code}</b>
-                <button className="btn btn-sm btn-paper2" onClick={() => copy(v)}>
-                  {copied === v.id ? '✓ 복사됨' : '복사'}
-                </button>
+              <b className="ticket-name">{v.title}</b>
+              <span className="ticket-date num">
+                {vDate(v)}
+                {open && dayNo(v)}
+              </span>
+              <span className="ticket-chev" aria-hidden>
+                {open ? '▴' : '›'}
+              </span>
+            </button>
+            {open && (
+              <div className="ticket-body">
+                {v.code ? (
+                  <div className="code-row">
+                    <span>예약 번호</span>
+                    <b className="code" tabIndex={0}>
+                      {v.code}
+                    </b>
+                    <button className="btn btn-sm btn-paper2" onClick={() => copy(v)}>
+                      {copied?.id === v.id ? (copied.ok ? '✓ 복사됨' : '복사 안 됨') : '복사'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="hint-sm">예약 번호 없음</p>
+                )}
+                {copied?.id === v.id && !copied.ok && <p className="hint-sm">이 기기에서는 복사가 안 돼요. 번호를 길게 눌러 복사해 주세요.</p>}
+                {v.placeId && <VoucherPlace trip={trip} v={v} onUnlink={() => save({ ...v, placeId: undefined })} />}
+                {v.memo && <p className="memo">{v.memo}</p>}
+                <div className="ticket-cut" aria-hidden />
+                {v.file ? <VoucherFile store={store} fileRef={v.file} /> : <p className="hint-sm">첨부한 확인서가 없어요. 고치기에서 사진·PDF를 넣을 수 있어요.</p>}
+                <div className="links">
+                  {v.link && (
+                    <a className="btn btn-sm btn-paper2" href={v.link} target="_blank" rel="noopener noreferrer">
+                      🔗 예약 페이지
+                    </a>
+                  )}
+                  <button className="btn btn-sm btn-paper2" onClick={() => setEdit(v)}>
+                    ✎ 고치기
+                  </button>
+                </div>
               </div>
             )}
-            {v.placeId && <VoucherPlace trip={trip} v={v} onUnlink={() => save({ ...v, placeId: undefined })} />}
-            {v.memo && <p className="memo">{v.memo}</p>}
-            {v.file && <VoucherFile store={store} fileRef={v.file} />}
-            <div className="links">
-              {v.link && (
-                <a className="btn btn-sm btn-paper2" href={v.link} target="_blank" rel="noopener noreferrer">
-                  🔗 예약 페이지
-                </a>
-              )}
-              <button className="btn btn-sm btn-paper2" onClick={() => setEdit(v)}>
-                ✎ 고치기
-              </button>
-            </div>
           </article>
         )
       })}
-      {!list.length && !edit && <p className="note">항공권·숙소·패스 예약 번호와 확인서(사진·PDF)를 모아 두면 현지에서 바로 꺼내 볼 수 있어요.</p>}
-    </>
+      <p className="hint-sm vc-note">ⓘ 일정 링크로 예약 번호와 첨부 파일을 볼 수 있어요.</p>
+      <button
+        className="btn btn-coral btn-big wide-in"
+        onClick={() => setEdit({ id: newId(), kind: 'flight', title: '', date: trip.days[0]?.date ?? '', code: '', memo: '', link: '', file: '' })}
+      >
+        + 예약 추가
+      </button>
+    </section>
   )
 }
 
@@ -745,18 +790,28 @@ function VoucherFile({ store, fileRef }: { store: TripStore; fileRef: string }) 
   return open ? (
     <VoucherFileView store={store} fileRef={fileRef} />
   ) : (
-    <button className="btn btn-sm btn-gold" onClick={() => setOpen(true)}>
-      📎 첨부 파일 보기
+    <button className="btn btn-coral btn-wide" onClick={() => setOpen(true)}>
+      📄 예약 확인서 열기
     </button>
   )
 }
 
 export function VoucherFileView({ store, fileRef }: { store: TripStore; fileRef: string }) {
-  const data = usePhoto(store.backend, fileRef)
-  const [url, setUrl] = useState('')
-  const isPdf = data.startsWith('data:application/pdf')
+  const [tryNo, setTryNo] = useState(0)
+  const [res, setRes] = useState<{ key: string; data: string } | null>(null)
+  const key = `${fileRef}#${tryNo}`
   useEffect(() => {
-    if (!isPdf) return
+    let alive = true
+    void loadPhoto(store.backend, fileRef).then((d) => alive && setRes({ key, data: d }))
+    return () => {
+      alive = false
+    }
+  }, [store.backend, fileRef, key])
+  const data = res?.key === key ? res.data : null
+  const isPdf = !!data?.startsWith('data:application/pdf')
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (!isPdf || !data) return
     let u = ''
     let alive = true
     void fetch(data)
@@ -770,7 +825,16 @@ export function VoucherFileView({ store, fileRef }: { store: TripStore; fileRef:
       if (u) URL.revokeObjectURL(u)
     }
   }, [data, isPdf])
-  if (!data) return <p className="hint-sm">파일 불러오는 중…</p>
+  if (data === null) return <p className="hint-sm">확인서 불러오는 중…</p>
+  if (!data)
+    return (
+      <p className="hint err">
+        {typeof navigator !== 'undefined' && navigator.onLine === false ? '오프라인이라 확인서를 열 수 없어요. 한 번 연 확인서는 이 기기에 남아요.' : '확인서를 불러오지 못했어요.'}{' '}
+        <button className="link-btn" onClick={() => setTryNo((n) => n + 1)}>
+          다시 시도
+        </button>
+      </p>
+    )
   if (isPdf)
     return url ? (
       <a className="btn btn-sm btn-gold" href={url} target="_blank" rel="noopener noreferrer">
@@ -791,7 +855,7 @@ const readDataUrl = (f: File) =>
     r.readAsDataURL(f)
   })
 
-function VoucherForm({ store, value, onSave, onCancel, onDelete }: { store: TripStore; value: Voucher; onSave: (v: Voucher) => void; onCancel: () => void; onDelete?: () => void }) {
+function VoucherForm({ store, trip, value, onSave, onCancel, onDelete }: { store: TripStore; trip: Trip; value: Voucher; onSave: (v: Voucher) => void; onCancel: () => void; onDelete?: () => void }) {
   const [v, setV] = useState(value)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -817,9 +881,12 @@ function VoucherForm({ store, value, onSave, onCancel, onDelete }: { store: Trip
     }
   }
   const linkOk = !v.link || /^https:\/\/\S+$/.test(v.link)
+  const places = trip.days.flatMap((d, i) => d.places.map((p) => ({ id: p.id, label: `${i + 1}일차 · ${p.time ? p.time + ' ' : ''}${p.name}` })))
+  const linkGone = !!v.placeId && !places.some((p) => p.id === v.placeId)
   return (
     <section className="card panel exp-form">
-      <h2>{onDelete ? '예약 고치기' : '예약 넣기'}</h2>
+      <h2>{onDelete ? '예약 고치기' : '예약 추가'}</h2>
+      <p className="note warn">⚠ 일정 링크를 아는 사람은 예약 번호와 첨부 파일을 볼 수 있어요. 여권 번호·카드 번호는 적지 마세요.</p>
       <div className="field">
         <span>종류</span>
         <div className="kinds">
@@ -834,10 +901,16 @@ function VoucherForm({ store, value, onSave, onCancel, onDelete }: { store: Trip
         <span>이름</span>
         <input value={v.title} onChange={(e) => set('title', e.target.value)} placeholder="예: 인천→후쿠오카 항공권" maxLength={80} />
       </label>
-      <label className="field">
-        <span>날짜</span>
-        <input type="date" value={v.date} onChange={(e) => set('date', e.target.value)} />
-      </label>
+      <div className="vf-when">
+        <label className="field">
+          <span>날짜</span>
+          <input type="date" value={v.date} onChange={(e) => set('date', e.target.value)} />
+        </label>
+        <label className="field">
+          <span>시각(선택)</span>
+          <input type="time" value={v.time ?? ''} onChange={(e) => set('time', e.target.value || undefined)} />
+        </label>
+      </div>
       <label className="field">
         <span>예약 번호</span>
         <input value={v.code} onChange={(e) => set('code', e.target.value)} placeholder="예: ABC123" maxLength={60} autoCapitalize="characters" />
@@ -851,23 +924,38 @@ function VoucherForm({ store, value, onSave, onCancel, onDelete }: { store: Trip
         <span>메모</span>
         <textarea value={v.memo} onChange={(e) => set('memo', e.target.value)} rows={2} maxLength={500} placeholder="체크인 15시, 조식 포함 등" />
       </label>
+      <label className="field">
+        <span>연결할 일정(선택)</span>
+        <select value={linkGone ? '' : (v.placeId ?? '')} onChange={(e) => set('placeId', e.target.value || undefined)}>
+          <option value="">연결 안 함</option>
+          {places.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        {linkGone && <small className="hint-sm">연결했던 장소가 일정에서 빠졌어요. 저장하면 연결이 풀려요.</small>}
+      </label>
       <div className="field">
         <span>확인서 (사진 또는 PDF 3MB 이하)</span>
-        {v.file ? (
+        {v.file && (
           <div className="links">
             <span className="hint-sm">📎 첨부됨</span>
-            <button className="btn btn-sm btn-paper2" onClick={() => set('file', '')}>
+            <button className="btn btn-sm btn-paper2" onClick={() => confirm('첨부한 확인서를 뺄까요?') && set('file', '')}>
               빼기
             </button>
           </div>
-        ) : (
-          <input type="file" accept="image/*,application/pdf" disabled={busy} onChange={(e) => void upload(e.target.files?.[0])} />
         )}
+        <input type="file" accept="image/*,application/pdf" disabled={busy} aria-label={v.file ? '확인서 바꾸기' : '확인서 넣기'} onChange={(e) => {
+            void upload(e.target.files?.[0])
+            e.target.value = ''
+          }} />
+        {v.file && <small className="hint-sm">새 파일을 고르면 바꿔요. 올리기에 실패하면 지금 파일이 그대로 남아요.</small>}
         {busy && <p className="hint-sm">올리는 중…</p>}
         {err && <p className="hint err">⚠ {err}</p>}
       </div>
       <div className="links">
-        <button className="btn btn-coral" disabled={busy || !linkOk || !v.title.trim()} onClick={() => onSave({ ...v, title: v.title.trim() })}>
+        <button className="btn btn-coral" disabled={busy || !linkOk || !v.title.trim()} onClick={() => onSave({ ...v, title: v.title.trim(), placeId: linkGone ? undefined : v.placeId })}>
           저장
         </button>
         <button className="btn btn-paper2" onClick={onCancel}>

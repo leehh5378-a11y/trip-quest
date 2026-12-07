@@ -100,6 +100,8 @@ export interface Voucher {
   kind: VoucherKind
   title: string
   date: string // YYYY-MM-DD 또는 ''
+  /** 선택 시각(HH:MM). 예전 예약은 없음 */
+  time?: string
   code: string // 예약 번호
   memo: string
   link: string

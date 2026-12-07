@@ -9,7 +9,7 @@ import { candToPlace, compareCands, replacePlace, skipPlace } from '../recs/repl
 import type { Cand } from '../recs/engine'
 import { designOf, stampBook, toggleStamp } from '../stamps'
 import { earned, newBadges, stats } from '../game'
-import { budgetOf, checkMoneyInput, CHECK_TEMPLATE, settle, templateItems } from '../bag'
+import { budgetOf, checkMoneyInput, CHECK_TEMPLATE, settle, templateItems, voucherOrder } from '../bag'
 import type { Place, Trip } from '../types'
 
 const DEP = 'AKfycbTEST_deploy_id_0123456789'
@@ -393,5 +393,18 @@ describe('12 준비물', () => {
     const l = Array.from({ length: 7 }, (_, i) => ({ id: String(i), group: 'g', text: String(i), done: i < 3 }))
     expect(Math.round((l.filter((x) => x.done).length / l.length) * 100)).toBe(43)
     expect(l.filter((x) => !x.done)).toHaveLength(4)
+  })
+})
+
+describe('예약 보관함 순서(13)', () => {
+  const v = (id: string, date: string, time?: string) => ({ id, kind: 'etc' as const, title: id, date, time, code: '', memo: '', link: '', file: '' })
+  it('오늘 → 다가오는(날짜·시각 순) → 지난(최근 먼저) → 날짜 없음', () => {
+    const list = [v('past1', '2026-12-01'), v('none', ''), v('fut2', '2026-12-20'), v('today-late', '2026-12-08', '18:00'), v('fut1', '2026-12-10'), v('today-early', '2026-12-08', '09:00'), v('past2', '2026-12-05')]
+    expect(voucherOrder(list, '2026-12-08').map((x) => x.id)).toEqual(['today-early', 'today-late', 'fut1', 'fut2', 'past2', 'past1', 'none'])
+  })
+  it('원본 배열은 바꾸지 않는다', () => {
+    const list = [v('b', '2026-12-09'), v('a', '2026-12-08')]
+    voucherOrder(list, '2026-12-08')
+    expect(list[0].id).toBe('b')
   })
 })

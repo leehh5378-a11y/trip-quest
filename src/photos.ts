@@ -63,6 +63,8 @@ export function loadPhoto(backend: Backend, ref: string): Promise<string> {
       if (data) await cacheSet(ref, data)
       return data
     })().catch(() => '')
+    // 실패(빈 값)는 기억하지 않는다 → 다시 시도할 수 있게
+    void p.then((d) => !d && inflight.delete(ref))
     inflight.set(ref, p)
   }
   return p
