@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { money, people, rateOf, settle, templateItems, toKRW, won } from '../bag'
+import { NO_DAY, dayIdAt } from '../normalize'
 import { compressImage, rememberPhoto, usePhoto } from '../photos'
 import type { TripStore } from '../store'
 import { EXP_CATS, newId, VOUCHER_KINDS, type CheckItem, type Currency, type ExpCat, type Expense, type Trip, type Voucher, type VoucherKind } from '../types'
@@ -45,7 +46,8 @@ export default function Bag({ store, trip, onBack }: { store: TripStore; trip: T
   )
 }
 
-const dayLabel = (t: Trip, d: number) => (d < 0 ? '여행 전' : `${d + 1}일차 ${shortDate(t.days[d]?.date ?? '')}`)
+const dayLabel = (t: Trip, d: number) =>
+  d < 0 ? '여행 전' : d === NO_DAY ? '날짜 없음 (지운 날의 지출)' : `${d + 1}일차 ${shortDate(t.days[d]?.date ?? '')}`
 
 // ───────────────────────── 경비 ─────────────────────────
 function Money({ store, trip }: { store: TripStore; trip: Trip }) {
@@ -54,14 +56,14 @@ function Money({ store, trip }: { store: TripStore; trip: Trip }) {
   const ps = people(trip)
   const total = list.reduce((a, e) => a + toKRW(e, rate), 0)
   const byCat = EXP_CATS.map((c) => ({ ...c, v: list.filter((e) => e.cat === c.id).reduce((a, e) => a + toKRW(e, rate), 0) })).filter((c) => c.v > 0)
-  const days = [-1, ...trip.days.map((_, i) => i)].filter((d) => list.some((e) => e.day === d))
+  const days = [-1, ...trip.days.map((_, i) => i), NO_DAY].filter((d) => list.some((e) => e.day === d))
   const { balances, moves } = settle(trip)
   const [edit, setEdit] = useState<Expense | null>(null)
 
   const today = toDateStr(new Date())
   const ti = trip.days.findIndex((d) => d.date === today)
   const defaultDay = ti >= 0 ? ti : trip.days[0] && today < trip.days[0].date ? -1 : 0
-  const blank = (): Expense => ({ id: newId(), day: defaultDay, title: '', amount: 0, cur: 'JPY', cat: 'food', payer: ps.length > 1 ? '' : ps[0], split: [], memo: '' })
+  const blank = (): Expense => ({ id: newId(), day: defaultDay, dayId: dayIdAt(trip, defaultDay), title: '', amount: 0, cur: 'JPY', cat: 'food', payer: ps.length > 1 ? '' : ps[0], split: [], memo: '' })
 
   const save = (e: Expense) => {
     store.update((t) => {
@@ -257,8 +259,15 @@ function ExpenseForm({
       </div>
       <label className="field">
         <span>언제</span>
-        <select value={e.day} onChange={(x) => set('day', Number(x.target.value))}>
+        <select
+          value={e.day}
+          onChange={(x) => {
+            const n = Number(x.target.value)
+            setE((o) => ({ ...o, day: n, dayId: n === NO_DAY ? '' : dayIdAt(trip, n) }))
+          }}
+        >
           <option value={-1}>여행 전 (미리 낸 돈)</option>
+          {e.day === NO_DAY && <option value={NO_DAY}>날짜 없음 (지운 날)</option>}
           {trip.days.map((d, i) => (
             <option key={i} value={i}>
               {i + 1}일차 {shortDate(d.date)} {d.title}

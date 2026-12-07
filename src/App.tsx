@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react'
 import Bag from './components/Bag'
 import Book from './components/Book'
 import Cover from './components/Cover'
+import DraftFlow from './components/DraftFlow'
 import Editor from './components/Editor'
 import Recs from './components/Recs'
 import Stage from './components/Stage'
+import type { TripMeta } from './library'
 import { useTrip } from './store'
+import { useLibrary, type LibraryStore } from './useLibrary'
 import { todayIndex } from './util'
 
 type Screen =
@@ -16,8 +19,23 @@ type Screen =
   | { name: 'book'; from: 'cover' | 'play' }
   | { name: 'bag' }
 
+/**
+ * 앱 껍데기: 지금 여는 것이 초안이면 새 일정 만들기, 여행이면 그 여행 화면.
+ * key 로 여행·초안마다 새로 만들어서 되돌리기·저장 대기·화면 상태가 섞이지 않게 한다.
+ */
 export default function App() {
-  const store = useTrip()
+  const lib = useLibrary()
+  const a = lib.lib.active
+  if (a?.kind === 'draft') {
+    const d = lib.lib.drafts.find((x) => x.id === a.id)
+    if (d) return <DraftFlow key={d.id} draft={d} lib={lib} />
+  }
+  const meta = lib.lib.trips.find((t) => t.id === a?.id) ?? lib.lib.trips[0]
+  return <TripApp key={meta.id} meta={meta} lib={lib} />
+}
+
+function TripApp({ meta, lib }: { meta: TripMeta; lib: LibraryStore }) {
+  const store = useTrip(meta)
   const { trip } = store
   const [screen, setScreen] = useState<Screen>({ name: 'cover' })
   const [day, setDay] = useState(-1)
@@ -71,6 +89,7 @@ export default function App() {
         <Cover
           store={store}
           trip={trip}
+          lib={lib}
           onPlay={() => setScreen({ name: 'play' })}
           onEdit={() => setScreen({ name: 'edit' })}
           onRecs={() => setScreen({ name: 'recs', from: 'cover' })}
@@ -98,6 +117,7 @@ export default function App() {
           focusId={screen.focus}
           onBack={() => setScreen(screen.focus ? { name: 'play' } : { name: 'cover' })}
           onRecs={(day) => setScreen({ name: 'recs', day, from: 'edit' })}
+          onDisconnect={() => lib.disconnect(meta.id)}
         />
       )}
       {screen.name === 'recs' && (

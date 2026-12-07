@@ -1852,3 +1852,139 @@ a {
     animation: none;
   }
 }
+
+/* ── 01단계: 여행 목록·초안 (모양은 02~04단계에서 시안 기준으로 다시 만든다) ── */
+.lib-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+.lib-line .link-btn {
+  margin: 0;
+  color: var(--gold);
+}
+.chip-sm {
+  min-height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.lib-list ul {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.lib-h {
+  margin: 8px 0 6px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.lib-row {
+  display: grid;
+  width: 100%;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 2px solid var(--paper-2);
+  border-radius: var(--r-btn);
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.lib-row.is-on {
+  border-color: var(--ink);
+}
+.lib-row small {
+  color: var(--ink-3);
+}
+.lib-list .note {
+  margin: 0 0 12px;
+  color: var(--ink-3);
+}
+.draft-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 8px 16px;
+}
+.draft-step {
+  min-height: 44px;
+  padding: 4px;
+  border: 2px solid var(--ink-3);
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+}
+.draft-step.is-on {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--paper);
+  text-decoration: underline;
+}
+.draft-step:disabled {
+  opacity: 0.4;
+}
+.draft .row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pref {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.star {
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  background: none;
+  font-size: 20px;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.star.is-on {
+  color: #d98a00;
+}
+.draft-sum {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  margin: 0 0 12px;
+}
+.draft-sum dt {
+  font-weight: 800;
+}
+.draft-sum dd {
+  margin: 0;
+}
+.draft-sum .link-btn {
+  margin: 0 0 0 6px;
+  padding: 0;
+}
+.draft-actions {
+  display: flex;
+  gap: 8px;
+  margin: 12px 16px;
+}
+.draft-actions .btn {
+  flex: 1;
+}
+.draft-discard {
+  display: block;
+  margin: 8px auto 32px;
+  color: #bdb6ef;
+}
+.note.warn {
+  color: var(--gold);
+  font-weight: 800;
+}

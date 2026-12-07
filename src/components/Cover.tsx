@@ -1,13 +1,18 @@
+import { useState } from 'react'
 import type { TripStore } from '../store'
+import type { LibraryStore } from '../useLibrary'
 import type { Trip } from '../types'
 import { dateRange, progress } from '../util'
 import { earned, level, stats } from '../game'
+import { placeKo } from '../libText'
+import LibrarySheet from './LibrarySheet'
 import Photo from './Photo'
 import SaveBadge from './SaveBadge'
 
 export default function Cover({
   store,
   trip,
+  lib,
   onPlay,
   onEdit,
   onRecs,
@@ -16,6 +21,7 @@ export default function Cover({
 }: {
   store: TripStore
   trip: Trip
+  lib: LibraryStore
   onPlay: () => void
   onEdit: () => void
   onRecs: () => void
@@ -27,6 +33,9 @@ export default function Cover({
   const lv = level(st)
   const nb = earned(st).length
   const started = pr.done > 0
+  const [sheet, setSheet] = useState<'switch' | 'new' | null>(null)
+  const many = lib.lib.trips.length + lib.drafts.length > 1
+  const newTrip = () => (lib.drafts.length ? setSheet('new') : lib.startDraft())
   return (
     <main className="cover screen">
       <div className="cover-art" aria-hidden>
@@ -52,6 +61,14 @@ export default function Cover({
       <section className="cover-body">
         {trip.region && <span className="chip chip-gold">📍 {trip.region}</span>}
         <h1>{trip.title || '새 여행'}</h1>
+        <p className="lib-line">
+          <span className="chip chip-sm">{store.meta.kind === 'shared' ? '🔗' : '📱'} {placeKo(store.meta)}</span>
+          {many && (
+            <button className="link-btn" onClick={() => setSheet('switch')}>
+              여행 바꾸기 ›
+            </button>
+          )}
+        </p>
         {trip.tagline && <p className="tagline">{trip.tagline}</p>}
         <p className="meta">
           {[dateRange(trip), trip.travelers].filter(Boolean).join(' · ')}
@@ -94,9 +111,13 @@ export default function Cover({
           <button className="btn btn-paper2" onClick={onBag}>
             🎒 여행 가방 (경비·준비물·바우처)
           </button>
+          <button className="btn btn-paper2" onClick={newTrip}>
+            ＋ 새 일정 만들기{lib.drafts.length ? ` · 초안 ${lib.drafts.length}개` : ''}
+          </button>
         </div>
         {trip.cover.image && trip.cover.credit && <p className="credit">표지 사진 {trip.cover.credit}</p>}
       </section>
+      {sheet && <LibrarySheet lib={lib} currentId={store.meta.id} mode={sheet} onClose={() => setSheet(null)} />}
     </main>
   )
 }

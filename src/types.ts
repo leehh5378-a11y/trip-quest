@@ -33,9 +33,13 @@ export interface Place {
   photo?: string
   photoCredit?: string
   done?: boolean
+  /** 명소 자체의 ID(공급자 ID 등). 같은 명소를 여러 날 방문해도 같다. Place.id 는 날짜별 방문 항목 ID. */
+  venueId?: string
 }
 
 export interface Day {
+  /** 일차 ID. 이 기기 여행은 고정, 공유 여행은 서버가 아직 저장하지 않아 순서로 매긴다(d1, d2…). */
+  id?: string
   date: string // YYYY-MM-DD
   title: string
   places: Place[]
@@ -54,8 +58,13 @@ export const EXP_CATS: { id: ExpCat; ko: string; icon: string }[] = [
 export type Currency = 'JPY' | 'KRW'
 export interface Expense {
   id: string
-  /** 몇째 날(0부터). -1 = 여행 전(항공권·숙소 선결제 등) */
+  /**
+   * 몇째 날(0부터). -1 = 여행 전, 60 = 날짜 없음(지운 날).
+   * 화면과 서버 호환용 값이고, 기준은 dayId 다. normalizeTrip 이 dayId 에서 다시 계산한다.
+   */
   day: number
+  /** 'pre' = 여행 전, '' = 날짜 없음, 그 밖 = Day.id. 없으면(구형) day 숫자에서 만든다. */
+  dayId?: string
   title: string
   amount: number
   cur: Currency
@@ -93,6 +102,10 @@ export interface Voucher {
 }
 
 export interface Trip {
+  /** 여행 ID. 공유 여행은 서버가 저장하지 않으므로 'sheet:<배포ID>'로 매번 붙인다. */
+  id?: string
+  /** 표준 지역 ID (regions.ts). 없으면 region 이름에서 찾는다. */
+  regionId?: string
   title: string
   tagline: string
   travelers: string

@@ -11,8 +11,9 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { forgetDeployId, shareUrl } from '../api'
+import { shareUrl } from '../api'
 import { compressImage, rememberPhoto } from '../photos'
+import { parseBackup, toBackup } from '../normalize'
 import { sampleTrip } from '../sample'
 import type { TripStore } from '../store'
 import { kindInfo, newId, type Place, type Trip } from '../types'
@@ -57,12 +58,15 @@ export default function Editor({
   focusId,
   onBack,
   onRecs,
+  onDisconnect,
 }: {
   store: TripStore
   trip: Trip
   focusId?: string
   onBack: () => void
   onRecs: (day: number) => void
+  /** 이 기기에서 공유 여행 연결 끊기 */
+  onDisconnect: () => void
 }) {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [msg, setMsg] = useState('')
@@ -163,7 +167,7 @@ export default function Editor({
   }
 
   const exportJson = () => {
-    const blob = new Blob([JSON.stringify(trip, null, 2)], { type: 'application/json' })
+    const blob = new Blob([JSON.stringify(toBackup(trip), null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `${trip.title || 'trip'}.json`
@@ -173,13 +177,13 @@ export default function Editor({
 
   const importJson = async (f: File) => {
     try {
-      const t = JSON.parse(await f.text()) as Trip
-      if (!t || !Array.isArray(t.days)) throw new Error()
-      if (!confirm('지금 일정을 이 파일 내용으로 바꿀까요? [되돌리기]로 되돌릴 수 있어요.')) return
-      store.replace({ ...sampleTrip(), ...t })
+      const t = parseBackup(await f.text())
+      if (!confirm(`지금 여는 여행 '${trip.title}'을(를) 파일의 '${t.title}' 내용으로 바꿀까요? [되돌리기]로 되돌릴 수 있어요.`)) return
+      // 여행 ID 는 지금 여행 것으로(다른 여행으로 둔갑하지 않게). 일차 ID 는 파일 것을 두어야 경비 날짜가 맞는다
+      store.replace({ ...t, id: trip.id })
       flash('불러왔어요.')
-    } catch {
-      flash('여행 퀘스트에서 내보낸 JSON 파일이 아니에요.')
+    } catch (e) {
+      flash(e instanceof Error && e.message ? e.message : '여행 퀘스트에서 내보낸 JSON 파일이 아니에요.')
     }
   }
 
@@ -387,8 +391,7 @@ export default function Editor({
               className="btn btn-sm btn-paper2"
               onClick={() => {
                 if (!confirm('이 기기에서 구글 시트 연결을 끊을까요? 시트 내용은 그대로 남아요.')) return
-                forgetDeployId()
-                location.href = shareUrl(null)
+                onDisconnect()
               }}
             >
               이 기기 연결 끊기

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { localBackend, readDeployId, sheetBackend, type Backend } from './api'
+import { localBackend, sheetBackend, type Backend } from './api'
+import type { TripMeta } from './library'
+import { normalizeTrip } from './normalize'
 import { sampleTrip } from './sample'
 import type { Day, Place, Trip } from './types'
 
@@ -15,18 +17,17 @@ interface Cache {
   version: number
   dirty: boolean
 }
-const cacheKey = (id: string | null) => `tq.cache.${id ?? 'local'}`
-function readCache(id: string | null): Cache | null {
+function readCache(key: string): Cache | null {
   try {
-    const raw = localStorage.getItem(cacheKey(id))
+    const raw = localStorage.getItem(key)
     return raw ? (JSON.parse(raw) as Cache) : null
   } catch {
     return null
   }
 }
-function writeCache(id: string | null, c: Cache) {
+function writeCache(key: string, c: Cache) {
   try {
-    localStorage.setItem(cacheKey(id), JSON.stringify(c))
+    localStorage.setItem(key, JSON.stringify(c))
   } catch {
     /* 공간 부족: 메모리에는 남아 있음 */
   }
@@ -94,6 +95,8 @@ export function mergeTrips(base: Trip, ours: Trip, theirs: Trip): Trip {
   }))
 
   return {
+    id: ours.id ?? theirs.id,
+    regionId: pick('regionId'),
     expenses: mergeList(base.expenses, ours.expenses, theirs.expenses),
     checklist: mergeList(base.checklist, ours.checklist, theirs.checklist),
     vouchers: mergeList(base.vouchers, ours.vouchers, theirs.vouchers),
@@ -110,9 +113,27 @@ export function mergeTrips(base: Trip, ours: Trip, theirs: Trip): Trip {
   }
 }
 
-export function useTrip() {
-  const deployId = useMemo(() => readDeployId(), [])
-  const backend: Backend = useMemo(() => (deployId ? sheetBackend(deployId) : localBackend()), [deployId])
+/**
+ * 여행 하나의 저장·동기화. 여행을 바꾸면 이 훅을 쓰는 컴포넌트를 key 로 새로 만든다.
+ * 그래서 되돌리기 기록·저장 대기·버전 확인이 여행마다 따로이고,
+ * 이전 여행의 늦은 응답은 이전 여행의 캐시에만 쓰인다.
+ */
+export function useTrip(meta: TripMeta) {
+  const deployId = meta.kind === 'shared' ? (meta.deployId ?? null) : null
+  const cacheKey = meta.cacheKey
+  const backend: Backend = useMemo(
+    () => (meta.kind === 'shared' && meta.deployId ? sheetBackend(meta.deployId) : localBackend(meta.storeKey)),
+    [meta.kind, meta.deployId, meta.storeKey],
+  )
+  // 공유 여행: 서버가 일차 ID 를 저장하지 않으므로 순서대로 매긴다. 여행 ID 는 목록의 ID.
+  const positional = meta.kind === 'shared'
+  const norm = useCallback(
+    (t: Trip): Trip => {
+      const n = normalizeTrip(t, { positional })
+      return n.id === meta.id ? n : { ...n, id: meta.id }
+    },
+    [positional, meta.id],
+  )
 
   const [trip, setTripState] = useState<Trip | null>(null)
   const [state, setState] = useState<SaveState>('loading')
@@ -127,12 +148,13 @@ export function useTrip() {
   const busy = useRef(false)
 
   const commit = useCallback(
-    (c: Cache) => {
+    (c0: Cache) => {
+      const c = { ...c0, trip: norm(c0.trip), base: norm(c0.base) }
       ref.current = c
-      writeCache(deployId, c)
+      writeCache(cacheKey, c)
       setTripState(c.trip)
     },
-    [deployId],
+    [cacheKey, norm],
   )
 
   // ── 저장 ──
@@ -161,7 +183,7 @@ export function useTrip() {
           return
         }
         // 충돌: 다른 사람이 먼저 저장함 → 합쳐서 다시
-        const theirs = r.trip ?? cur.base
+        const theirs = r.trip ? norm(r.trip) : cur.base
         const merged = mergeTrips(cur.base, ref.current!.trip, theirs)
         cur = { trip: merged, base: theirs, version: r.version, dirty: true }
         commit(cur)
@@ -174,7 +196,7 @@ export function useTrip() {
     } finally {
       busy.current = false
     }
-  }, [backend, commit])
+  }, [backend, commit, norm])
 
   const schedule = useCallback(() => {
     window.clearTimeout(timer.current)
@@ -187,7 +209,7 @@ export function useTrip() {
     (fn: (t: Trip) => Trip, opts: { undoable?: boolean } = {}) => {
       const c = ref.current
       if (!c) return
-      const next = fn(c.trip)
+      const next = norm(fn(c.trip))
       if (same(next, c.trip)) return
       if (opts.undoable !== false) {
         undo.current.push(c.trip)
@@ -197,7 +219,7 @@ export function useTrip() {
       commit({ ...c, trip: next, dirty: true })
       schedule()
     },
-    [commit, schedule],
+    [commit, schedule, norm],
   )
 
   const undoLast = useCallback(() => {
@@ -217,7 +239,10 @@ export function useTrip() {
         const c = ref.current
         if (c?.dirty) {
           // 저장 안 된 내 변경이 있으면 합친다
-          if (r.trip) commit({ ...c, trip: mergeTrips(c.base, c.trip, r.trip), base: r.trip, version: r.version })
+          if (r.trip) {
+            const theirs = norm(r.trip)
+            commit({ ...c, trip: mergeTrips(c.base, c.trip, theirs), base: theirs, version: r.version })
+          }
           void flush()
         } else {
           const t = r.trip ?? sampleTrip()
@@ -237,18 +262,20 @@ export function useTrip() {
         }
       }
     },
-    [backend, commit, flush],
+    [backend, commit, flush, norm],
   )
 
   useEffect(() => {
-    const cached = readCache(deployId)
+    const cached = readCache(cacheKey)
     if (cached) {
-      ref.current = cached
-      setTripState(cached.trip)
-      setState(cached.dirty ? 'pending' : 'saved')
+      // 구형 캐시도 여기서 새 형식으로 맞춘다(저장 대기 중인 변경은 그대로 남는다)
+      const c = { ...cached, trip: norm(cached.trip), base: norm(cached.base) }
+      ref.current = c
+      setTripState(c.trip)
+      setState(c.dirty ? 'pending' : 'saved')
     }
     void pull()
-  }, [deployId, pull])
+  }, [cacheKey, pull, norm])
 
   // ── 다른 사람 변경 확인 (화면이 보일 때만) ──
   useEffect(() => {
@@ -298,6 +325,7 @@ export function useTrip() {
     clearNotice,
     backend,
     deployId,
+    meta,
     update,
     undo: undoLast,
     canUndo: undoCount > 0,

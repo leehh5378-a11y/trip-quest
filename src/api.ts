@@ -1,3 +1,4 @@
+import { mockSheetBackend } from './devSheet'
 import type { Trip } from './types'
 
 /**
@@ -17,6 +18,17 @@ export function readDeployId(): string | null {
   }
   const saved = localStorage.getItem(KEY_DEPLOY)
   return saved && ID_RE.test(saved) ? saved : null
+}
+
+/** 지금 주소의 #k= 값만(기억된 값은 보지 않음) */
+export function linkDeployId(): string | null {
+  const m = /[#&]k=([A-Za-z0-9_-]+)/.exec(location.hash)
+  return m && ID_RE.test(m[1]) ? m[1] : null
+}
+
+/** 다른 기능(인기 장소·지도 키 중계)이 쓸 배포 ID 를 기억 */
+export function rememberDeployId(id: string) {
+  localStorage.setItem(KEY_DEPLOY, id)
 }
 
 export function forgetDeployId() {
@@ -39,7 +51,10 @@ export interface Backend {
 
 class ApiError extends Error {}
 
+
 export function sheetBackend(deployId: string): Backend {
+  // 개발 서버에서만 가짜 시트(운영 빌드에서는 이 줄과 devSheet 가 빠진다)
+  if (import.meta.env.DEV && deployId.startsWith('MOCK')) return mockSheetBackend(deployId)
   const url = `https://script.google.com/macros/s/${deployId}/exec`
   const get = async (params: Record<string, string>) => {
     const res = await fetch(url + '?' + new URLSearchParams(params), { redirect: 'follow' })
@@ -71,12 +86,12 @@ export function sheetBackend(deployId: string): Backend {
   }
 }
 
-const KEY_LOCAL = 'tq.local.trip'
-export function localBackend(): Backend {
+/** 이 기기 여행 저장소. key 는 여행마다 다르다(예전 여행은 'tq.local.trip'). */
+export function localBackend(key = 'tq.local.trip'): Backend {
   return {
     kind: 'local',
     async load() {
-      const raw = localStorage.getItem(KEY_LOCAL)
+      const raw = localStorage.getItem(key)
       return { trip: raw ? (JSON.parse(raw) as Trip) : null, version: 0 }
     },
     async version() {
@@ -84,7 +99,7 @@ export function localBackend(): Backend {
     },
     async save(trip) {
       try {
-        localStorage.setItem(KEY_LOCAL, JSON.stringify(trip))
+        localStorage.setItem(key, JSON.stringify(trip))
       } catch {
         throw new ApiError('이 기기 저장 공간이 부족해요. 사진을 줄이거나 구글 시트에 연결해 주세요.')
       }
