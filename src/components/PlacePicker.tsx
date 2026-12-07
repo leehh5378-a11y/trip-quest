@@ -8,7 +8,6 @@ import { candToItem, dayBudget, directionsUrl, fmtMin, itemToCand, km, mergeCand
 import { loadedExt, useExtCands } from '../recs/useCands'
 import { regionById } from '../regions'
 import { newId } from '../types'
-import type { LibraryStore } from '../useLibrary'
 import { shortDate } from '../util'
 import CityArt from './CityArt'
 
@@ -541,67 +540,5 @@ function AddSheet({ di, cat, cityKo, onAdd, onClose }: { di: number; cat: Cat; c
         </div>
       </div>
     </div>
-  )
-}
-
-/* ───────── 전체 일정 확인(임시: 07단계에서 타임라인·시각 조정으로 다시 만든다) ───────── */
-export function DraftReview({ d, lib, onBack, onDay }: { d: Draft; lib: LibraryStore; onBack: () => void; onDay: (i: number) => void }) {
-  useBackLayer(true, onBack)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const confirm = () => {
-    if (busy) return
-    setBusy(true)
-    setErr(lib.confirm(d.id))
-    setBusy(false)
-  }
-  return (
-    <main className="screen pp">
-      <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="장소 고르기로">
-          ←
-        </button>
-        <b className="topbar-title">전체 일정 확인</b>
-        <span className="save-badge">✓ 초안 저장됨</span>
-      </header>
-      <section className="d2-body">
-        {d.days.map((x, i) => (
-          <div key={x.id} className="card panel pp-review-day">
-            <div className="pp-ask">
-              <h3>
-                {i + 1}일차 · {shortDate(x.date)}
-              </h3>
-              <button className="link-btn" onClick={() => onDay(i)}>
-                장소 고르기
-              </button>
-            </div>
-            {x.items.length ? (
-              <ol className="pp-review-list">
-                {x.items.map((it) => (
-                  <li key={it.id}>
-                    {it.time && <b>{it.time} </b>}
-                    {it.name}
-                    {it.fixed ? ' · 고정' : ''}
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="hint-sm">자유 일정</p>
-            )}
-          </div>
-        ))}
-        <p className="hint-sm">시각·순서 조정과 이동 확인은 다음 단계에서 이 화면에 붙어요.</p>
-        {err && (
-          <p className="note warn" role="alert">
-            {err}
-          </p>
-        )}
-      </section>
-      <div className="d2-bottom">
-        <button className="btn btn-coral btn-big" disabled={busy} onClick={confirm}>
-          내 일정으로 확정
-        </button>
-      </div>
-    </main>
   )
 }

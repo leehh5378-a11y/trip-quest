@@ -11,7 +11,8 @@ import { newId } from '../types'
 import type { LibraryStore } from '../useLibrary'
 import { shortDate } from '../util'
 import CityArt from './CityArt'
-import PlacePicker, { DraftReview } from './PlacePicker'
+import DraftReview from './DraftReview'
+import PlacePicker from './PlacePicker'
 
 /**
  * 새 일정 만들기(초안, 시안 C~F). 고칠 때마다 이 기기에 바로 저장된다.
@@ -66,10 +67,10 @@ export default function DraftFlow({ draft, lib }: { draft: Draft; lib: LibrarySt
     go(step)
   }
   // 휴대폰 뒤로가기: 이전 단계로
-  useBackLayer(d.phase !== 'places' && d.step > 1, () => go((d.step - 1) as Step))
+  useBackLayer((d.phase ?? 'conditions') === 'conditions' && d.step > 1, () => go((d.step - 1) as Step))
 
   if (d.phase === 'places') return <PlacePicker d={d} put={put} onBack={() => put({ ...d, phase: 'conditions', step: 4 })} />
-  if (d.phase === 'review') return <DraftReview d={d} lib={lib} onBack={() => put({ ...d, phase: 'places' })} onDay={(i) => put({ ...d, phase: 'places', activeDay: i })} />
+  if (d.phase === 'review') return <DraftReview d={d} put={put} lib={lib} onBack={() => put({ ...d, phase: 'places' })} onDay={(i) => put({ ...d, phase: 'places', activeDay: i })} />
 
   const problem = stepProblem(d, d.step)
   const next = () => (returnTo && !problem ? go(returnTo) : go((d.step + 1) as Step))

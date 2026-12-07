@@ -4,6 +4,7 @@ import {
   bootstrap, confirmDraft, LEGACY_LOCAL_KEY, newDraft, openDrafts, readLib, SAMPLE_ID, writeLib,
   type Active, type Draft, type Lib, type TripMeta,
 } from './library'
+import { plannedTimes } from './recs/schedule'
 import { newId } from './types'
 
 const ID_RE = /^[A-Za-z0-9_-]{20,120}$/
@@ -105,7 +106,8 @@ export function useLibrary() {
   /** 초안 확정. 실패하면 오류 문구, 성공하면 ''. 여러 번 눌러도 여행은 하나(confirmDraft 가 같은 ID 를 쓴다) */
   const confirm = useCallback((draftId: string): string => {
     try {
-      const r = confirmDraft(libRef.current, draftId, localStorage, Date.now())
+      const d = libRef.current.drafts.find((x) => x.id === draftId)
+      const r = confirmDraft(libRef.current, draftId, localStorage, Date.now(), d ? plannedTimes(d) : undefined)
       libRef.current = r.lib
       save(r.lib)
       syncUrl(r.lib.trips.find((t) => t.id === r.tripId))

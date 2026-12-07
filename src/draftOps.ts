@@ -45,6 +45,21 @@ export function toggleFixed(d: Draft, di: number, id: string): Draft {
   return withDay(d, di, (items) => items.map((x) => (x.id === id ? { ...x, fixed: !x.fixed } : x)))
 }
 
+/** 시각 정하기(예약 등). 빈 값이면 예상 시각으로 돌아간다 */
+export function setTime(d: Draft, di: number, id: string, time: string): Draft {
+  return withDay(d, di, (items) => items.map((x) => (x.id === id ? { ...x, time: time || undefined } : x)))
+}
+
+/** 체류 시간(분) */
+export function setStay(d: Draft, di: number, id: string, min: number): Draft {
+  return withDay(d, di, (items) => items.map((x) => (x.id === id ? { ...x, stayMin: Math.max(10, Math.min(600, Math.round(min))) } : x)))
+}
+
+/** 빈 날을 자유 일정으로 두기/해제 */
+export function setFree(d: Draft, di: number, free: boolean): Draft {
+  return { ...d, days: d.days.map((x, i) => (i === di ? { ...x, free: free || undefined } : x)) }
+}
+
 export const keepOnRefresh = (x: DraftItem) => !!x.fixed || !!x.time
 
 export interface DayPlanPreview {

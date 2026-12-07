@@ -58,6 +58,8 @@ export interface DraftDay {
   id: string
   date: string
   items: DraftItem[]
+  /** 장소 없이 자유 일정으로 둔 날(전체 일정 검토에서 고름) */
+  free?: boolean
 }
 export interface Draft {
   id: string
@@ -330,7 +332,8 @@ export function stepProblem(d: Draft, step: number): string {
 export const confirmedTripId = (draftId: string) => `t-${draftId}`
 
 /** 초안 → 확정 여행 내용. 같은 초안이면 같은 결과 */
-export function draftToTrip(d: Draft): Trip {
+/** times: 확정할 때 계산한 방문 시각(항목 ID → HH:MM). 없으면 정한 시각만 */
+export function draftToTrip(d: Draft, times?: Map<string, string>): Trip {
   const len = tripLength(d)
   const n = len?.days ?? 1
   const name = d.regionName || regionById(d.regionId)?.ko || '새 여행'
@@ -342,7 +345,7 @@ export function draftToTrip(d: Draft): Trip {
       return {
         id: it.id,
         venueId: it.venueId,
-        time: it.time ?? '',
+        time: it.time || times?.get(it.id) || '',
         kind,
         name: it.name,
         localName: s?.ja,
@@ -357,7 +360,7 @@ export function draftToTrip(d: Draft): Trip {
       places.unshift({ id: `${day.id}-arrive`, time: d.arrive.time, kind: 'flight', name: `${name} 도착` })
     if (i === n - 1 && d.depart.time)
       places.push({ id: `${day.id}-depart`, time: d.depart.time, kind: 'flight', name: `${name} 출발` })
-    return { id: day.id, date: day.date, title: i === 0 ? '도착일' : i === n - 1 && n > 1 ? '귀국일' : '', places }
+    return { id: day.id, date: day.date, title: i === 0 ? '도착일' : i === n - 1 && n > 1 ? '귀국일' : day.free && !day.items.length ? '자유 일정' : '', places }
   })
   return {
     id: confirmedTripId(d.id),
@@ -380,7 +383,7 @@ export function draftToTrip(d: Draft): Trip {
  * 초안을 확정한다. 이미 확정한 초안이면 기존 여행을 그대로 돌려준다(중복 없음).
  * 저장에 실패하면 Error 를 던지고 목록·초안은 바뀌지 않는다.
  */
-export function confirmDraft(lib: Lib, draftId: string, storage: Storage, now: number): { lib: Lib; tripId: string } {
+export function confirmDraft(lib: Lib, draftId: string, storage: Storage, now: number, times?: Map<string, string>): { lib: Lib; tripId: string } {
   const d = lib.drafts.find((x) => x.id === draftId)
   if (!d) throw new Error('초안을 찾지 못했어요.')
   const tripId = d.confirmedTripId ?? confirmedTripId(d.id)
@@ -390,7 +393,7 @@ export function confirmDraft(lib: Lib, draftId: string, storage: Storage, now: n
   }
   const meta = exists ?? localMeta(tripId, now, d.id)
   try {
-    storage.setItem(meta.storeKey!, JSON.stringify(draftToTrip(d)))
+    storage.setItem(meta.storeKey!, JSON.stringify(draftToTrip(d, times)))
   } catch {
     throw new Error('이 기기 저장 공간이 부족해서 확정하지 못했어요. 초안은 그대로 있어요.')
   }
