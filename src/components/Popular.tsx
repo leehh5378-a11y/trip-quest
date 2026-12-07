@@ -3,7 +3,7 @@ import { blogSearchUrl, extKind, extReady, extStatus, extToPlace, popScore, popu
 import type { TripStore } from '../store'
 import { kindInfo, type Trip } from '../types'
 
-const REGIONS = ['후쿠오카', '오사카', '교토', '도쿄', '삿포로', '오키나와', '나고야', '고베', '나라', '유후인', '벳푸', '나가사키', '히로시마', '가나자와', '하코네']
+export const REGIONS = ['후쿠오카', '오사카', '교토', '도쿄', '삿포로', '오키나와', '나고야', '고베', '나라', '유후인', '벳푸', '나가사키', '히로시마', '가나자와', '하코네']
 const CATS = ['', '맛집', '라멘', '스시', '카페', '쇼핑', '야경', '온천', '신사', '아이와 가볼 곳']
 const SORTS = [
   { id: 'all', ko: '종합' },

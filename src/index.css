@@ -1270,3 +1270,8 @@ a {
   margin: 8px 0 0;
   color: #5a5480;
 }
+
+.hint.err {
+  color: #b23a22;
+  font-weight: 700;
+}

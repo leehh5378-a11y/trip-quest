@@ -36,8 +36,8 @@ const THEMES: { key: string; title: string; areas: string[]; dayTrip?: boolean }
 ]
 const CITY = ['하카타', '나카스', '텐진', '다이묘·야쿠인']
 
-type Step = { slot: Slot; time: string; kinds: Place['kind'][] }
-const STEPS: Record<string, Step> = {
+export type Step = { slot: Slot; time: string; kinds: Place['kind'][] }
+export const STEPS: Record<string, Step> = {
   morning: { slot: 'morning', time: '09:30', kinds: ['sight', 'shop'] },
   lunch: { slot: 'lunch', time: '12:00', kinds: ['food'] },
   afternoon: { slot: 'afternoon', time: '14:00', kinds: ['sight', 'shop'] },
@@ -45,13 +45,13 @@ const STEPS: Record<string, Step> = {
   dinner: { slot: 'dinner', time: '18:30', kinds: ['food'] },
   night: { slot: 'night', time: '20:30', kinds: ['food', 'shop', 'sight'] },
 }
-const PACE: Record<Pace, string[]> = {
+export const PACE: Record<Pace, string[]> = {
   relaxed: ['morning', 'lunch', 'afternoon', 'dinner'],
   normal: ['morning', 'lunch', 'afternoon', 'afternoon2', 'dinner'],
   packed: ['morning', 'lunch', 'afternoon', 'afternoon2', 'dinner', 'night'],
 }
 
-const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+export const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
   const dx = (a.lng - b.lng) * 93 // 위도 33도 부근 경도 1도 ≈ 93km
   const dy = (a.lat - b.lat) * 111
   return Math.hypot(dx, dy)
