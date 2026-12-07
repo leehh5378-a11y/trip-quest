@@ -1059,3 +1059,136 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── 추천 ── */
+.row-2btn {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.chip.is-on.k-gold {
+  background: var(--gold);
+  box-shadow: 0 3px 0 var(--ink);
+}
+.chip small {
+  font-weight: 700;
+  opacity: 0.7;
+}
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 4px 12px 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ink-2);
+}
+.seg button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #d6d0ff;
+  font-weight: 800;
+  cursor: pointer;
+}
+.seg button.is-on {
+  background: var(--paper);
+  color: var(--ink);
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.stepper b {
+  font-size: 20px;
+  min-width: 48px;
+  text-align: center;
+}
+.wide-in {
+  width: 100%;
+  margin-top: 12px;
+}
+.erow-main.static {
+  cursor: default;
+  padding-left: 12px;
+}
+.sticky-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px calc(14px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--ink) 75%, transparent);
+}
+.note {
+  margin: 4px 16px 24px;
+  font-size: 13px;
+  color: #bdb6ef;
+}
+.filters {
+  position: sticky;
+  top: 64px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(27, 22, 64, 0.95);
+}
+.search {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 2px solid var(--ink-3);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.chips-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chips-scroll .chip {
+  flex: none;
+  min-height: 36px;
+  background: var(--ink-2);
+  color: #fff;
+  border-color: var(--ink-3);
+  cursor: pointer;
+}
+.chips-scroll .chip.is-on {
+  background: var(--k, var(--gold));
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.field.inline {
+  flex-direction: row;
+  align-items: center;
+  margin: 0;
+}
+.field.inline > span {
+  flex: none;
+  color: #d6d0ff;
+}
+.rec {
+  border-left: 8px solid var(--k);
+}
+.rec h3 {
+  margin: 8px 0 0;
+  font-size: 19px;
+  font-weight: 800;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #5a5480;
+  font-weight: 700;
+}

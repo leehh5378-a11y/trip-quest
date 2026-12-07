@@ -9,11 +9,13 @@ export default function Cover({
   trip,
   onPlay,
   onEdit,
+  onRecs,
 }: {
   store: TripStore
   trip: Trip
   onPlay: () => void
   onEdit: () => void
+  onRecs: () => void
 }) {
   const pr = progress(trip)
   const started = pr.done > 0
@@ -60,16 +62,21 @@ export default function Cover({
         </div>
 
         {trip.isSample && (
-          <p className="hint">예시 일정이에요. [일정 편집]에서 내 여행으로 바꿔 보세요.</p>
+          <p className="hint">예시 일정이에요. [추천 일정]으로 새로 짜거나 [일정 편집]에서 내 여행으로 바꿔 보세요.</p>
         )}
 
         <div className="cover-actions">
           <button className="btn btn-coral btn-big" onClick={onPlay}>
             {started ? '모험 이어 가기' : '모험 시작'} ▶
           </button>
-          <button className="btn btn-paper" onClick={onEdit}>
-            ✎ 일정 편집
-          </button>
+          <div className="row-2btn">
+            <button className="btn btn-gold" onClick={onRecs}>
+              🎯 추천 일정
+            </button>
+            <button className="btn btn-paper" onClick={onEdit}>
+              ✎ 일정 편집
+            </button>
+          </div>
         </div>
         {trip.cover.image && trip.cover.credit && <p className="credit">표지 사진 {trip.cover.credit}</p>}
       </section>

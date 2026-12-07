@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react'
 import Cover from './components/Cover'
 import Editor from './components/Editor'
+import Recs from './components/Recs'
 import Stage from './components/Stage'
 import { useTrip } from './store'
 import { todayIndex } from './util'
 
-type Screen = { name: 'cover' } | { name: 'play' } | { name: 'edit'; focus?: string }
+type Screen =
+  | { name: 'cover' }
+  | { name: 'play' }
+  | { name: 'edit'; focus?: string }
+  | { name: 'recs'; day?: number; from: 'cover' | 'edit' }
 
 export default function App() {
   const store = useTrip()
@@ -59,7 +64,13 @@ export default function App() {
   return (
     <>
       {screen.name === 'cover' && (
-        <Cover store={store} trip={trip} onPlay={() => setScreen({ name: 'play' })} onEdit={() => setScreen({ name: 'edit' })} />
+        <Cover
+          store={store}
+          trip={trip}
+          onPlay={() => setScreen({ name: 'play' })}
+          onEdit={() => setScreen({ name: 'edit' })}
+          onRecs={() => setScreen({ name: 'recs', from: 'cover' })}
+        />
       )}
       {screen.name === 'play' && (
         <Stage
@@ -74,7 +85,26 @@ export default function App() {
         />
       )}
       {screen.name === 'edit' && (
-        <Editor store={store} trip={trip} focusId={screen.focus} onBack={() => setScreen(screen.focus ? { name: 'play' } : { name: 'cover' })} />
+        <Editor
+          store={store}
+          trip={trip}
+          focusId={screen.focus}
+          onBack={() => setScreen(screen.focus ? { name: 'play' } : { name: 'cover' })}
+          onRecs={(day) => setScreen({ name: 'recs', day, from: 'edit' })}
+        />
+      )}
+      {screen.name === 'recs' && (
+        <Recs
+          store={store}
+          trip={trip}
+          initialDay={screen.day}
+          onBack={() => setScreen(screen.from === 'edit' ? { name: 'edit' } : { name: 'cover' })}
+          onApplied={() => {
+            setDay(0)
+            setQuest(0)
+            setScreen({ name: 'play' })
+          }}
+        />
       )}
       {notice && (
         <div className="toast" role="status">

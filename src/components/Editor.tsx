@@ -56,11 +56,13 @@ export default function Editor({
   trip,
   focusId,
   onBack,
+  onRecs,
 }: {
   store: TripStore
   trip: Trip
   focusId?: string
   onBack: () => void
+  onRecs: (day: number) => void
 }) {
   const [editing, setEditing] = useState<Editing | null>(null)
   const [msg, setMsg] = useState('')
@@ -319,6 +321,9 @@ export default function Editor({
               }
             >
               + 퀘스트
+            </button>
+            <button className="btn btn-sm btn-gold" onClick={() => onRecs(i)}>
+              🎯 추천에서
             </button>
             <button
               className="btn btn-sm btn-paper2"
