@@ -6,10 +6,12 @@ export default function GoogleMap({
   pts,
   active,
   onPick,
+  className = '',
 }: {
   pts: { p: Place; i: number }[]
   active: number
   onPick: (i: number) => void
+  className?: string
 }) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<google.maps.Map | null>(null)
@@ -35,7 +37,7 @@ export default function GoogleMap({
   }, [])
 
   // 핀·경로 다시 그리기
-  const key = JSON.stringify(pts.map(({ p, i }) => [p.id, p.lat, p.lng, p.kind, !!p.done, i === active]))
+  const key = JSON.stringify(pts.map(({ p, i }) => [p.id, p.lat, p.lng, p.kind, !!p.done, !!p.skipped, i === active]))
   useEffect(() => {
     const m = map.current
     if (!m) return
@@ -45,9 +47,9 @@ export default function GoogleMap({
     shown.current = ids
     markers.current = pts.map(({ p, i }, n) => {
       const div = document.createElement('div')
-      div.className = `pin k-${p.kind}${i === active ? ' is-active' : ''}${p.done ? ' is-done' : ''}${drop ? ' drop' : ''}`
+      div.className = `pin k-${p.kind}${i === active ? ' is-active' : ''}${p.done ? ' is-done' : ''}${p.skipped ? ' is-skip' : ''}${drop ? ' drop' : ''}`
       if (drop) div.style.setProperty('--d', `${n * 90}ms`)
-      div.textContent = p.done ? '✓' : String(i + 1)
+      div.textContent = p.done ? '✓' : p.skipped ? '–' : String(i + 1)
       const mk = new google.maps.marker.AdvancedMarkerElement({
         map: m,
         position: { lat: p.lat!, lng: p.lng! },
@@ -124,7 +126,7 @@ export default function GoogleMap({
     [],
   )
 
-  return <div ref={el} className="map gmap" />
+  return <div ref={el} className={`map gmap ${className}`} />
 }
 
 /** 흐르는 점선 + 길 따라 움직이는 화살표. sec = 시작부터 지난 초 */

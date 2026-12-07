@@ -14,7 +14,7 @@ import { latestDraft } from './libText'
 import { useBackLayer } from './nav'
 import { useTrip } from './store'
 import { useLibrary, type LibraryStore } from './useLibrary'
-import { todayIndex } from './util'
+import { firstOpen, todayIndex } from './util'
 
 const TAB_KEY = 'tq.tab'
 const readTab = (): TabId => {
@@ -97,16 +97,27 @@ function TripApp({ meta, lib, tab, setTab }: { meta: TripMeta; lib: LibraryStore
   // 탭마다 보던 화면을 따로 기억한다(탭을 오가도 유지)
   const [plan, setPlan] = useState<PlanScreen>({ name: 'play' })
   const [bagTab, setBagTab] = useState<BagTab>('money')
-  const [day, setDay] = useState(-1)
-  const [quest, setQuest] = useState(0)
+  // 사용자가 고른 날짜·장소는 이 탭(세션) 동안 기억한다(새로고침해도 그 자리)
+  const posKey = `tq.pos.${meta.id}`
+  const saved = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(posKey) || 'null') as { day: number; quest: number } | null
+    } catch {
+      return null
+    }
+  })()
+  const [day, setDay] = useState(saved?.day ?? -1)
+  const [quest, setQuest] = useState(saved?.quest ?? 0)
+  useEffect(() => {
+    if (day >= 0) sessionStorage.setItem(posKey, JSON.stringify({ day, quest }))
+  }, [posKey, day, quest])
 
-  // 첫 진입: 오늘이 여행 중이면 그날, 그 날의 첫 미완료 장소
+  // 첫 진입: 오늘이 여행 중이면 그날의 첫 미완료 장소, 여행 전이면 첫날, 끝났으면 마지막 날
   useEffect(() => {
     if (!trip || day >= 0) return
     const d = todayIndex(trip)
     setDay(d)
-    const q = trip.days[d]?.places.findIndex((p) => !p.done) ?? 0
-    setQuest(Math.max(0, q))
+    setQuest(firstOpen(trip.days[d]?.places ?? []))
   }, [trip, day])
 
   // 일정이 바뀌어 범위를 벗어나면 맞춘다

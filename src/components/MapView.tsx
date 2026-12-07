@@ -7,10 +7,10 @@ import { hasPos } from '../util'
 import { loadGoogleMaps, mapsFailed, mapsKey } from '../gmaps'
 import GoogleMap from './GoogleMap'
 
-const icon = (n: number, kind: string, active: boolean, done: boolean) =>
+const icon = (n: number, kind: string, active: boolean, done: boolean, skip = false) =>
   L.divIcon({
     className: '',
-    html: `<div class="pin k-${kind}${active ? ' is-active' : ''}${done ? ' is-done' : ''}">${done ? '✓' : n}</div>`,
+    html: `<div class="pin k-${kind}${active ? ' is-active' : ''}${done ? ' is-done' : ''}${skip ? ' is-skip' : ''}">${done ? '✓' : skip ? '–' : n}</div>`,
     iconSize: [34, 34],
     iconAnchor: [17, 17],
   })
@@ -43,10 +43,15 @@ export default function MapView({
   places,
   active,
   onPick,
+  className = '',
+  example = false,
 }: {
   places: Place[]
   active: number
   onPick: (i: number) => void
+  className?: string
+  /** 예시 일정(실제 동선 아님) */
+  example?: boolean
 }) {
   const pts = useMemo(() => places.map((p, i) => ({ p, i })).filter(({ p }) => hasPos(p)), [places])
   const line = pts.map(({ p }) => [p.lat!, p.lng!] as [number, number])
@@ -72,18 +77,32 @@ export default function MapView({
 
   if (!pts.length)
     return (
-      <div className="map map-empty">
-        이 스테이지엔 위치가 있는 장소가 없어요.
+      <div className={`map map-empty ${className}`}>
+        이 날엔 위치가 있는 장소가 없어요. 아래 일정에는 그대로 있어요.
         <br />
         편집에서 [위치 찾기]로 넣을 수 있어요.
       </div>
     )
 
-  if (engine === 'wait') return <div className="map map-empty">지도 펼치는 중…</div>
-  if (engine === 'google') return <GoogleMap pts={pts} active={active} onPick={onPick} />
+  const missing = places.length - pts.length
+  const caption = (
+    <p className="map-cap">
+      {engine === 'google' ? '지도: Google' : engine === 'osm' ? '지도: OpenStreetMap' : ''} · 선은 순서대로 직선으로 이은 {example ? '예시 동선' : '동선'}이에요(실제 길 아님)
+      {missing > 0 && ` · 위치 없는 ${missing}곳은 지도에 없어요`}
+    </p>
+  )
+  if (engine === 'wait') return <div className={`map map-empty ${className}`}>지도 펼치는 중…</div>
+  if (engine === 'google')
+    return (
+      <>
+        <GoogleMap pts={pts} active={active} onPick={onPick} className={className} />
+        {caption}
+      </>
+    )
 
   return (
-    <MapContainer className="map" center={line[0]} zoom={13} zoomControl={false}>
+    <>
+    <MapContainer className={`map ${className}`} center={line[0]} zoom={13} zoomControl={false}>
       <TileLayer
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -93,7 +112,7 @@ export default function MapView({
         <Marker
           key={p.id}
           position={[p.lat!, p.lng!]}
-          icon={icon(i + 1, p.kind, i === active, !!p.done)}
+          icon={icon(i + 1, p.kind, i === active, !!p.done, !!p.skipped)}
           zIndexOffset={i === active ? 1000 : 0}
           eventHandlers={{ click: () => onPick(i) }}
           title={p.name}
@@ -101,5 +120,7 @@ export default function MapView({
       ))}
       <Fit points={line} focus={focus} />
     </MapContainer>
+    {caption}
+    </>
   )
 }

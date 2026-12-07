@@ -43,10 +43,20 @@ export function progress(t: Trip) {
 }
 
 /** 오늘이 여행 기간이면 그날, 아니면 첫날. */
-export function todayIndex(t: Trip) {
-  const today = toDateStr(new Date())
+/** 오늘이 여행 중이면 그 날, 여행 전이면 첫날, 여행이 끝났으면 마지막 날 */
+export function todayIndex(t: Trip, now = new Date()) {
+  const today = toDateStr(now)
   const i = t.days.findIndex((d) => d.date === today)
-  return i >= 0 ? i : 0
+  if (i >= 0) return i
+  const dated = t.days.map((d, k) => ({ d: d.date, k })).filter((x) => x.d)
+  if (dated.length && today > dated[dated.length - 1].d) return dated[dated.length - 1].k
+  return 0
+}
+
+/** 그 날 처음 들를 곳: 도장 안 받았고 건너뛰지 않은 첫 장소. 다 끝났으면 마지막 */
+export function firstOpen(places: Place[]) {
+  const i = places.findIndex((p) => !p.done && !p.skipped)
+  return i >= 0 ? i : Math.max(0, places.length - 1)
 }
 
 const hasPos = (p: Place) => p.lat != null && p.lng != null && !Number.isNaN(p.lat) && !Number.isNaN(p.lng)

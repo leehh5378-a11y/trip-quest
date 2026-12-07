@@ -1,12 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
-import { useBackLayer } from '../nav'
+import { useRef, useState } from 'react'
+import { useBackLayer, useScrollLock } from '../nav'
 import type { TripStore } from '../store'
-import { kindInfo, type Trip } from '../types'
-import { mapLink, routeLink, shortDate } from '../util'
+import { kindInfo, VOUCHER_KINDS, type Place, type Trip, type Voucher } from '../types'
+import { hasPos, mapLink, routeLink, shortDate } from '../util'
 import { newBadges, type Badge } from '../game'
+import { VoucherFileView } from './Bag'
 import MapView from './MapView'
 import Photo from './Photo'
 import SaveBadge from './SaveBadge'
+
+/**
+ * 내 일정(시안 H + A): 날짜 탭 → 날짜·하루 제목 → 지도(접기·확대) → 하루 전체 번호 타임라인.
+ * 지도 핀 번호와 타임라인 번호는 같은 선택 상태(quest)다. 핀을 누르면 그 행이 펼쳐지고 스크롤, 행을 누르면 핀 강조.
+ */
+const WEEK = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']
+/** 종류별로 펼쳐 보여 줄 추가 정보 이름 */
+const EXTRA: Record<Place['kind'], string> = {
+  food: '메뉴·예약/대기',
+  sight: '볼거리·입장권',
+  shop: '살 것',
+  flight: '예약·탑승',
+  stay: '예약·체크인',
+  train: '이동·승차권',
+}
+const MAP_KEY = 'tq.mapOpen'
 
 export default function Stage({
   store,
@@ -33,47 +50,73 @@ export default function Stage({
   const d = trip.days[day]
   const places = d?.places ?? []
   const p = places[quest]
-  const [stamp, setStamp] = useState(false)
+  const [openId, setOpenId] = useState<string>(p?.id ?? '')
+  const [stamp, setStamp] = useState('')
   const [cleared, setCleared] = useState(false)
   const [badges, setBadges] = useState<Badge[]>([])
-  const stripRef = useRef<HTMLDivElement>(null)
+  const [mapOpen, setMapOpen] = useState(() => localStorage.getItem(MAP_KEY) !== '0')
+  const [bigMap, setBigMap] = useState(false)
+  const [voucher, setVoucher] = useState<Voucher | null>(null)
+  const rows = useRef(new Map<string, HTMLLIElement>())
   useBackLayer(cleared, () => setCleared(false))
   useBackLayer(badges.length > 0 && !cleared, () => setBadges([]))
+  useBackLayer(bigMap, () => setBigMap(false))
 
-  useEffect(() => {
-    stripRef.current?.querySelector('.is-active')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
-  }, [quest, day])
+  // 지도 핀(또는 다른 화면)에서 장소를 고르면 그 행을 펼치고 보이게
+  const pick = (i: number, scroll: boolean) => {
+    const x = places[i]
+    if (!x) return
+    setQuest(i)
+    setOpenId(x.id)
+    if (scroll) window.setTimeout(() => rows.current.get(x.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60)
+  }
+  // 다른 화면에서 날짜·장소를 바꿔 들어오면 그 장소를 펼친다
+  const curId = p?.id ?? ''
+  const [seenId, setSeenId] = useState(curId)
+  if (seenId !== curId) {
+    setSeenId(curId)
+    if (curId) setOpenId(curId)
+  }
 
-  const toggleDone = () => {
-    if (!p) return
-    const next = !p.done
+  const toggleMap = () => {
+    localStorage.setItem(MAP_KEY, mapOpen ? '0' : '1')
+    setMapOpen(!mapOpen)
+  }
+
+  const toggleDone = (x: Place, i: number) => {
+    const next = !x.done
     const mark = (t: Trip): Trip => ({
       ...t,
-      days: t.days.map((x, i) =>
-        i !== day ? x : { ...x, places: x.places.map((y) => (y.id === p.id ? { ...y, done: next } : y)) },
-      ),
+      days: t.days.map((dd, k) => (k !== day ? dd : { ...dd, places: dd.places.map((y) => (y.id === x.id ? { ...y, done: next, skipped: next ? false : y.skipped } : y)) })),
     })
     store.update(mark)
     if (next) {
       const nb = newBadges(trip, mark(trip))
       if (nb.length) window.setTimeout(() => setBadges(nb), 800)
-      setStamp(true)
-      window.setTimeout(() => setStamp(false), 900)
-      const allDone = places.every((y) => (y.id === p.id ? true : y.done))
+      setStamp(x.id)
+      window.setTimeout(() => setStamp(''), 900)
+      const allDone = places.every((y) => (y.id === x.id ? true : y.done || y.skipped))
       if (allDone) window.setTimeout(() => setCleared(true), 700)
-      else if (quest < places.length - 1) window.setTimeout(() => setQuest(quest + 1), 700)
+      else {
+        const n = places.findIndex((y, k) => k > i && !y.done && !y.skipped)
+        if (n >= 0) window.setTimeout(() => pick(n, true), 700)
+      }
     }
   }
 
-  const k = p ? kindInfo(p.kind) : null
+  const linkVoucher = (vid: string, placeId: string | undefined) =>
+    store.update((t) => ({ ...t, vouchers: (t.vouchers ?? []).map((v) => (v.id === vid ? { ...v, placeId } : v)) }))
+
   const doneCount = places.filter((x) => x.done).length
+  const date = d?.date ? new Date(d.date + 'T12:00:00') : null
+  const placeIds = new Set(trip.days.flatMap((x) => x.places.map((y) => y.id)))
 
   return (
     <main className="stage screen">
       <header className="topbar">
         {onBack && (
           <button className="icon-btn" onClick={onBack} aria-label="뒤로">
-          ←
+            ←
           </button>
         )}
         <div className="topbar-title">
@@ -88,102 +131,211 @@ export default function Stage({
         <SaveBadge store={store} />
       </header>
 
-      <nav className="tabs" aria-label="날짜">
+      <nav className="it-days" aria-label="날짜">
         {trip.days.map((x, i) => {
-          const all = x.places.length > 0 && x.places.every((y) => y.done)
+          const all = x.places.length > 0 && x.places.every((y) => y.done || y.skipped)
           return (
             <button
-              key={i}
-              className={`tab${i === day ? ' is-active' : ''}${all ? ' is-clear' : ''}`}
+              key={x.id ?? i}
+              className={i === day ? 'is-on' : ''}
               onClick={() => {
                 setDay(i)
-                setQuest(0)
+                const f = x.places.findIndex((y) => !y.done && !y.skipped)
+                setQuest(f >= 0 ? f : 0)
               }}
               aria-current={i === day}
             >
-              <small>{i + 1}일차</small>
-              <span>{shortDate(x.date) || x.title}</span>
-              {all && <em aria-label="모두 방문">★</em>}
+              {i + 1}일차
+              {all && <em aria-label="모두 들름">★</em>}
             </button>
           )
         })}
       </nav>
 
       {d && (
-        <div className="stage-head">
+        <div className="it-head">
+          <p className="it-date">
+            {date ? `${date.getMonth() + 1}.${date.getDate()} ${WEEK[date.getDay()]}` : '날짜 없음'}
+            <span className="num">
+              {doneCount}/{places.length} 방문
+            </span>
+          </p>
           <h2>{d.title || `${day + 1}일차`}</h2>
-          <span className="num">
-            {doneCount}/{places.length} 방문
-          </span>
         </div>
       )}
 
-      <MapView places={places} active={quest} onPick={setQuest} />
-
-      <div className="strip" ref={stripRef} role="tablist" aria-label="장소">
-        {places.map((x, i) => (
-          <button
-            key={x.id}
-            role="tab"
-            aria-selected={i === quest}
-            className={`dot k-${x.kind}${i === quest ? ' is-active' : ''}${x.done ? ' is-done' : ''}`}
-            onClick={() => setQuest(i)}
-            title={x.name}
-          >
-            {x.done ? '✓' : i + 1}
-          </button>
-        ))}
-      </div>
-
-      {p && k ? (
-        <article className={`card quest k-${p.kind}${p.done ? ' is-done' : ''}`} key={p.id}>
-          <div className="quest-top">
-            <span className={`chip k-${p.kind}`}>
-              {k.icon} {k.ko}
-            </span>
-            <span className="quest-no">
-              {quest + 1}번째 장소
-              {p.time && <> · {p.time}</>}
-            </span>
-          </div>
-          <h3>{p.name}</h3>
-          {p.localName && <p className="local">{p.localName}</p>}
-          <Photo backend={store.backend} photoRef={p.photo} credit={p.photoCredit} className="quest-photo" alt={p.name} />
-          {p.memo && <p className="memo">{p.memo}</p>}
-          {!!p.details?.length && (
-            <dl className="details">
-              {p.details.map((x, i) => (
-                <div key={i}>
-                  <dt>{x.label}</dt>
-                  <dd>{x.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          {p.address && <p className="addr">📍 {p.address}</p>}
-          <div className="links">
-            <a className="btn btn-sm btn-paper2" href={mapLink(p)} target="_blank" rel="noopener noreferrer">
-              🗺 지도
-            </a>
-            <a className="btn btn-sm btn-paper2" href={routeLink(p)} target="_blank" rel="noopener noreferrer">
-              🧭 길찾기
-            </a>
-            {p.naverUrl && (
-              <a className="btn btn-sm btn-paper2" href={p.naverUrl} target="_blank" rel="noopener noreferrer">
-                N 네이버
-              </a>
-            )}
-            <button className="btn btn-sm btn-paper2" onClick={() => onEdit(p.id)}>
-              ✎ 고치기
+      {places.length > 0 && (
+        <div className="it-map">
+          <div className="it-map-bar">
+            <button className="link-btn" aria-expanded={mapOpen} onClick={toggleMap}>
+              {mapOpen ? '지도 접기 ▴' : '지도 펼치기 ▾'}
             </button>
+            {mapOpen && (
+              <button className="btn btn-sm btn-paper2" onClick={() => setBigMap(true)}>
+                ⛶ 지도 확대
+              </button>
+            )}
           </div>
-          {trip.routeIsExample && <p className="hint-sm">예시 동선이에요. 실제 이동 시간은 지도에서 확인하세요.</p>}
-          {stamp && (
-            <div className="stamp" aria-hidden>
-              도장 쾅!
-            </div>
-          )}
-        </article>
+          {mapOpen && !bigMap && <MapView places={places} active={quest} onPick={(i) => pick(i, true)} example={trip.routeIsExample} />}
+        </div>
+      )}
+
+      {places.length ? (
+        <ol className="it-tl">
+          {places.map((x, i) => {
+            const open = openId === x.id
+            const k = kindInfo(x.kind)
+            const next = places.slice(i + 1).find((y) => !y.skipped)
+            const vs = (trip.vouchers ?? []).filter((v) => v.placeId === x.id)
+            const free = (trip.vouchers ?? []).filter((v) => !v.placeId || !placeIds.has(v.placeId))
+            const extra = x.details?.filter((t) => t.label || t.value) ?? []
+            return (
+              <li
+                key={x.id}
+                ref={(el) => {
+                  if (el) rows.current.set(x.id, el)
+                  else rows.current.delete(x.id)
+                }}
+                className={`it-row k-${x.kind}${i === quest ? ' is-sel' : ''}${open ? ' is-open' : ''}${x.done ? ' is-done' : ''}${x.skipped ? ' is-skip' : ''}`}
+              >
+                <span className="it-no" aria-hidden>
+                  {x.done ? '✓' : x.skipped ? '–' : i + 1}
+                </span>
+                <div className="it-body">
+                  <button
+                    className="it-line"
+                    aria-expanded={open}
+                    onClick={() => {
+                      setQuest(i)
+                      setOpenId(open ? '' : x.id)
+                    }}
+                  >
+                    <span className="it-time num">{x.time || '시각 미정'}</span>
+                    <span className="it-name">{x.name}</span>
+                    <span className={`it-tag k-${x.kind}`}>{k.ko}</span>
+                    {x.done && <span className="it-state">도장 받음</span>}
+                    {x.skipped && <span className="it-state is-skip">건너뜀</span>}
+                    {!hasPos(x) && <span className="it-state is-nopos">지도 위치 없음</span>}
+                    <span className="it-chev" aria-hidden>
+                      {open ? '▴' : '›'}
+                    </span>
+                  </button>
+                  {open && (
+                    <div className="it-card">
+                      {x.stayMin != null && <p className="it-stay">🕒 예정 체류 {x.stayMin}분</p>}
+                      {x.note && <p className="it-note">{x.note}</p>}
+                      {x.photo && <Photo backend={store.backend} photoRef={x.photo} credit={x.photoCredit} className="quest-photo" alt={x.name} />}
+                      {x.memo && (
+                        <p className="it-memo">
+                          <b>내 메모</b> {x.memo}
+                        </p>
+                      )}
+                      {extra.length > 0 && (
+                        <div className="it-extra">
+                          <b>{EXTRA[x.kind]}</b>
+                          <dl className="details">
+                            {extra.map((t, j) => (
+                              <div key={j}>
+                                <dt>{t.label}</dt>
+                                <dd>{t.value}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </div>
+                      )}
+                      {vs.length > 0 && (
+                        <div className="it-extra">
+                          <b>예약·확인서</b>
+                          {vs.map((v) => (
+                            <div key={v.id} className="it-vouch">
+                              <span>
+                                {VOUCHER_KINDS.find((q) => q.id === v.kind)?.icon} {v.title}
+                              </span>
+                              <button className="btn btn-sm btn-gold" onClick={() => setVoucher(v)}>
+                                확인서 보기
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {next && (
+                        <p className="it-next">
+                          다음 · {next.time && <b className="num">{next.time} </b>}
+                          {next.name}
+                          {hasPos(x) && hasPos(next) && (
+                            <>
+                              {' '}
+                              ·{' '}
+                              <a href={legLink(x, next)} target="_blank" rel="noopener noreferrer">
+                                다음 길찾기
+                              </a>
+                            </>
+                          )}
+                        </p>
+                      )}
+                      <div className="it-acts">
+                        <a className="btn btn-coral" href={routeLink(x)} target="_blank" rel="noopener noreferrer">
+                          📍 길찾기
+                        </a>
+                        <button className={`btn ${x.done ? 'btn-mint' : 'btn-line'}`} onClick={() => toggleDone(x, i)} aria-pressed={!!x.done}>
+                          {x.done ? '✓ 도장 받음' : '도장 찍기'}
+                        </button>
+                      </div>
+                      {stamp === x.id && (
+                        <div className="stamp" aria-hidden>
+                          도장 쾅!
+                        </div>
+                      )}
+                      <details className="it-more">
+                        <summary>정보·연결 더 보기</summary>
+                        {x.localName && <p>현지어 이름 · {x.localName}</p>}
+                        {x.address && <p>📍 {x.address}</p>}
+                        {x.photoCredit && <p className="hint-sm">사진 출처 · {x.photoCredit}</p>}
+                        <div className="links">
+                          <a className="btn btn-sm btn-paper2" href={mapLink(x)} target="_blank" rel="noopener noreferrer">
+                            🗺 지도
+                          </a>
+                          {x.naverUrl && (
+                            <a className="btn btn-sm btn-paper2" href={x.naverUrl} target="_blank" rel="noopener noreferrer">
+                              N 네이버
+                            </a>
+                          )}
+                          <button className="btn btn-sm btn-paper2" onClick={() => onEdit(x.id)}>
+                            ✎ 고치기
+                          </button>
+                        </div>
+                        <div className="it-link">
+                          <b>바우처 연결</b>
+                          {vs.map((v) => (
+                            <span key={v.id} className="it-vouch">
+                              {v.title}
+                              <button className="btn btn-sm btn-paper2" onClick={() => linkVoucher(v.id, undefined)}>
+                                연결 해제
+                              </button>
+                            </span>
+                          ))}
+                          {free.length > 0 ? (
+                            <select aria-label={`${x.name}에 바우처 연결`} value="" onChange={(e) => e.target.value && linkVoucher(e.target.value, x.id)}>
+                              <option value="">가방의 예약 연결하기</option>
+                              {free.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.title}
+                                  {v.date ? ` · ${shortDate(v.date)}` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            !vs.length && <small className="hint-sm">연결할 예약이 없어요. 가방 › 바우처에서 넣을 수 있어요.</small>
+                          )}
+                        </div>
+                      </details>
+                    </div>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
       ) : (
         <div className="card empty">
           <p>이 날에는 아직 장소가 없어요.</p>
@@ -192,32 +344,40 @@ export default function Stage({
           </button>
         </div>
       )}
+      {trip.routeIsExample && <p className="hint-sm it-foot">예시 일정이에요. 실제 이동 시간은 길찾기에서 확인하세요.</p>}
 
-      {p && (
-        <footer className="bottombar">
-          <button className="btn btn-ink" disabled={quest === 0} onClick={() => setQuest(quest - 1)} aria-label="이전 장소">
-            ◀
-          </button>
-          <button className={`btn btn-big ${p.done ? 'btn-mint' : 'btn-coral'}`} onClick={toggleDone}>
-            {p.done ? '✓ 도장 받음' : '도장 찍기'}
-          </button>
-          <button
-            className="btn btn-ink"
-            disabled={quest >= places.length - 1}
-            onClick={() => setQuest(quest + 1)}
-            aria-label="다음 장소"
-          >
-            ▶
-          </button>
-        </footer>
+      {bigMap && (
+        <div className="overlay it-bigmap" role="dialog" aria-modal="true" aria-label="지도 확대">
+          <div className="it-bigmap-in">
+            <div className="it-map-bar">
+              <b>
+                {day + 1}일차 지도{p ? ` · ${quest + 1}. ${p.name}` : ''}
+              </b>
+              <button className="btn btn-sm btn-paper2" onClick={() => setBigMap(false)}>
+                닫기
+              </button>
+            </div>
+            <MapView
+              places={places}
+              active={quest}
+              className="map-big"
+              example={trip.routeIsExample}
+              onPick={(i) => {
+                setBigMap(false)
+                pick(i, true)
+              }}
+            />
+          </div>
+        </div>
       )}
+      {voucher && <VoucherSheet store={store} v={voucher} onClose={() => setVoucher(null)} />}
 
       {cleared && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="하루 일정 완료" onClick={() => setCleared(false)}>
           <div className="clear-card">
             <p className="clear-small">{day + 1}일차</p>
             <p className="clear-big">오늘 일정 완료</p>
-            <p>{d?.title} 장소를 모두 들렀어요.</p>
+            <p>{d?.title || `${day + 1}일차`} 장소를 모두 들렀어요.</p>
             {day < trip.days.length - 1 ? (
               <button
                 className="btn btn-coral btn-big"
@@ -228,7 +388,7 @@ export default function Stage({
                   setQuest(0)
                 }}
               >
-                다음 스테이지 ▶
+                다음 날 일정 ▶
               </button>
             ) : (
               <button
@@ -239,7 +399,7 @@ export default function Stage({
                   onBook()
                 }}
               >
-                모험 완료 🎉 도장 책 보기
+                여행 완주 · 도장책 보기
               </button>
             )}
           </div>
@@ -255,7 +415,9 @@ export default function Stage({
               ))}
             </div>
             <p className="clear-big">{badges.map((b) => b.name).join(' · ')}</p>
-            <p>{badges.map((b) => b.desc).join(' · ')} · +{badges.length * 30}XP</p>
+            <p>
+              {badges.map((b) => b.desc).join(' · ')} · +{badges.length * 30}XP
+            </p>
             <div className="row-2btn">
               <button className="btn btn-gold" onClick={() => setBadges([])}>
                 좋아요!
@@ -268,12 +430,67 @@ export default function Stage({
                   onBook()
                 }}
               >
-                📒 도장 책
+                📒 도장책
               </button>
             </div>
           </div>
         </div>
       )}
     </main>
+  )
+}
+
+/** 이 장소 → 다음 장소 길찾기 */
+function legLink(a: Place, b: Place) {
+  return `https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=transit`
+}
+
+/** 일정 행에서 여는 예약 확인서. 닫으면 같은 장소 그대로 */
+function VoucherSheet({ store, v, onClose }: { store: TripStore; v: Voucher; onClose: () => void }) {
+  useBackLayer(true, onClose)
+  useScrollLock(true)
+  const [copied, setCopied] = useState(false)
+  const k = VOUCHER_KINDS.find((x) => x.id === v.kind)
+  return (
+    <div className="overlay sheet-wrap" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={`${v.title} 확인서`} onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <button type="button" className="btn btn-sm btn-paper2" onClick={onClose}>
+            닫기
+          </button>
+          <b>
+            {k?.icon} {v.title}
+          </b>
+          <span />
+        </header>
+        <div className="sheet-body">
+          {v.date && <p className="num">{shortDate(v.date)}</p>}
+          {v.code && (
+            <div className="code-row">
+              <span>예약 번호</span>
+              <b className="code">{v.code}</b>
+              <button
+                className="btn btn-sm btn-paper2"
+                onClick={() =>
+                  void navigator.clipboard
+                    ?.writeText(v.code)
+                    .then(() => setCopied(true))
+                    .catch(() => {})
+                }
+              >
+                {copied ? '✓ 복사됨' : '복사'}
+              </button>
+            </div>
+          )}
+          {v.memo && <p className="memo">{v.memo}</p>}
+          {v.file ? <VoucherFileView store={store} fileRef={v.file} /> : <p className="hint-sm">첨부 파일 없음</p>}
+          {v.link && (
+            <a className="btn btn-sm btn-paper2" href={v.link} target="_blank" rel="noopener noreferrer">
+              🔗 예약 페이지
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }

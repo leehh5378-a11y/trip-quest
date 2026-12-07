@@ -466,6 +466,7 @@ function Vouchers({ store, trip }: { store: TripStore; trip: Trip }) {
                 </button>
               </div>
             )}
+            {v.placeId && <VoucherPlace trip={trip} v={v} onUnlink={() => save({ ...v, placeId: undefined })} />}
             {v.memo && <p className="memo">{v.memo}</p>}
             {v.file && <VoucherFile store={store} fileRef={v.file} />}
             <div className="links">
@@ -486,6 +487,20 @@ function Vouchers({ store, trip }: { store: TripStore; trip: Trip }) {
   )
 }
 
+/** 바우처에 연결한 일정 장소. 장소가 지워졌으면 알려 주고 연결을 풀 수 있게 */
+function VoucherPlace({ trip, v, onUnlink }: { trip: Trip; v: Voucher; onUnlink: () => void }) {
+  const di = trip.days.findIndex((d) => d.places.some((p) => p.id === v.placeId))
+  const p = di >= 0 ? trip.days[di].places.find((x) => x.id === v.placeId) : undefined
+  return (
+    <p className="hint-sm voucher-place">
+      {p ? `연결: ${di + 1}일차 · ${p.name}` : '연결했던 장소가 일정에서 빠졌어요.'}{' '}
+      <button className="link-btn" onClick={onUnlink}>
+        연결 해제
+      </button>
+    </p>
+  )
+}
+
 function VoucherFile({ store, fileRef }: { store: TripStore; fileRef: string }) {
   const [open, setOpen] = useState(false)
   return open ? (
@@ -497,7 +512,7 @@ function VoucherFile({ store, fileRef }: { store: TripStore; fileRef: string }) 
   )
 }
 
-function VoucherFileView({ store, fileRef }: { store: TripStore; fileRef: string }) {
+export function VoucherFileView({ store, fileRef }: { store: TripStore; fileRef: string }) {
   const data = usePhoto(store.backend, fileRef)
   const [url, setUrl] = useState('')
   const isPdf = data.startsWith('data:application/pdf')

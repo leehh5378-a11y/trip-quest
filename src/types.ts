@@ -35,6 +35,12 @@ export interface Place {
   done?: boolean
   /** 명소 자체의 ID(공급자 ID 등). 같은 명소를 여러 날 방문해도 같다. Place.id 는 날짜별 방문 항목 ID. */
   venueId?: string
+  /** 예정 체류(분). 일정 만들기에서 확정한 여행에만 있다 */
+  stayMin?: number
+  /** 장소 소개 한 줄(우리 자료). 사용자 메모(memo)와 따로 둔다 */
+  note?: string
+  /** 현지에서 '이번 장소 건너뛰기'. 방문(done)과 따로 */
+  skipped?: boolean
 }
 
 export interface Day {
@@ -99,6 +105,30 @@ export interface Voucher {
   link: string
   /** 'drive:파일ID' 또는 'data:...'(이 기기 모드). 사진 또는 PDF */
   file: string
+  /** 연결한 일정 장소(Place.id). 사용자가 지정·해제한다 */
+  placeId?: string
+}
+
+/**
+ * 도장(방문 기록). 장소를 나중에 지우거나 바꿔도 남는다.
+ * 일정 장소(Place)의 done 은 화면 표시용이고, 도장책·배지는 이 기록을 기준으로 센다.
+ */
+export interface Stamp {
+  /** 방문 항목 ID(Place.id). 한 항목에 도장은 하나 */
+  placeId: string
+  tripId: string
+  venueId?: string
+  /** 찍을 당시 이름·종류·일정 시각 */
+  name: string
+  kind: Kind
+  /** 도안: 종류보다 자세한 모양(cafe·nature·history·experience 등). 없으면 kind */
+  design?: string
+  time?: string
+  /** 날인 시각(ISO) */
+  at: string
+  /** 현지 날짜(YYYY-MM-DD, 기기 시간 기준) */
+  date: string
+  dayId?: string
 }
 
 export interface Trip {
@@ -121,6 +151,8 @@ export interface Trip {
   rate?: number
   /** 예산(원). 0 = 없음 */
   budget?: number
+  /** 도장 기록 */
+  stamps?: Stamp[]
 }
 
 export const newId = () => 'p' + Math.random().toString(36).slice(2, 10)

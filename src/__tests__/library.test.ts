@@ -4,6 +4,8 @@ import {
   stepProblem, summarize, syncDraftDays, tripLength, writeLib, type Draft,
 } from '../library'
 import { memStorage } from './memStorage'
+import { firstOpen, todayIndex } from '../util'
+import type { Place, Trip } from '../types'
 
 const DEP = 'AKfycbTEST_deploy_id_0123456789'
 const now = 1_800_000_000_000
@@ -181,5 +183,32 @@ describe('04단계 초안 규칙', () => {
     const same = draftWindows({ arrive: { date: '2027-01-10', time: '10:00' }, depart: { date: '2027-01-10', time: '15:00' }, transport: 'transit' })
     expect(same.sameDay).toBe(true)
     expect(same.last?.kind).toBe('tight')
+  })
+})
+
+describe('08 내 일정 첫 진입·바우처 연결', () => {
+  const pl = (id: string, o: Partial<Place> = {}): Place => ({ id, name: id, kind: 'sight', ...o }) as Place
+  const trip = {
+    title: 't',
+    days: [
+      { id: 'd1', date: '2027-01-10', title: '', places: [pl('a', { done: true }), pl('b')] },
+      { id: 'd2', date: '2027-01-11', title: '', places: [pl('c', { skipped: true }), pl('d')] },
+    ],
+    vouchers: [{ id: 'v1', kind: 'hotel', title: '호텔', code: 'X', placeId: 'd' }],
+  } as unknown as Trip
+  it('여행 중이면 오늘, 여행 전이면 첫날, 끝났으면 마지막 날', () => {
+    expect(todayIndex(trip, new Date('2027-01-11T10:00:00'))).toBe(1)
+    expect(todayIndex(trip, new Date('2026-12-01T10:00:00'))).toBe(0)
+    expect(todayIndex(trip, new Date('2027-02-01T10:00:00'))).toBe(1)
+  })
+  it('첫 장소는 도장 안 받고 건너뛰지 않은 곳', () => {
+    expect(firstOpen(trip.days[0].places)).toBe(1)
+    expect(firstOpen(trip.days[1].places)).toBe(1)
+    expect(firstOpen([pl('x', { done: true })])).toBe(0)
+  })
+  it('장소를 고쳐도(같은 id) 바우처 연결은 그대로', () => {
+    const edited = { ...trip, days: trip.days.map((d) => ({ ...d, places: d.places.map((p) => (p.id === 'd' ? { ...p, name: '새 이름', memo: 'm' } : p)) })) }
+    const v = edited.vouchers![0]
+    expect(edited.days.flatMap((d) => d.places).find((p) => p.id === v.placeId)?.name).toBe('새 이름')
   })
 })
