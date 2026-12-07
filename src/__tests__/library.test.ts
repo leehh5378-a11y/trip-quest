@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  LEGACY_LOCAL_ID, bootstrap, confirmDraft, draftToTrip, emptyLib, newDraft, openDrafts, readLib, sharedId,
+  LEGACY_LOCAL_ID, SAMPLE_ID, bootstrap, legacyLocalMeta, confirmDraft, draftToTrip, emptyLib, newDraft, openDrafts, readLib, sharedId,
   stepProblem, summarize, syncDraftDays, tripLength, writeLib, type Draft,
 } from '../library'
 import { memStorage } from './memStorage'
@@ -26,9 +26,27 @@ describe('bootstrap', () => {
     expect(a.active).toEqual({ kind: 'trip', id: sharedId(DEP) })
     expect(bootstrap(bootstrap(a, o), o)).toEqual(a)
   })
-  it('아무것도 없으면 예전처럼 이 기기 여행 자리 하나', () => {
+  it('아무것도 없으면 여행을 만들지 않고 홈(첫 방문)', () => {
     const a = bootstrap(emptyLib(), { linkDeployId: null, savedDeployId: null, hasLegacyLocal: false, now })
-    expect(a.trips.map((t) => t.id)).toEqual([LEGACY_LOCAL_ID])
+    expect(a.trips).toEqual([])
+    expect(a.active).toBeNull()
+  })
+  it('예전 빈 자리(예시만 띄우던 local)는 빼고, 저장본이 있으면 그대로 둔다', () => {
+    const old = { ...emptyLib(), trips: [legacyLocalMeta(now)], active: { kind: 'trip' as const, id: LEGACY_LOCAL_ID } }
+    const a = bootstrap(old, { linkDeployId: null, savedDeployId: null, hasLegacyLocal: false, emptyLocal: true, now })
+    expect(a.trips).toEqual([])
+    expect(a.active).toBeNull()
+    const b = bootstrap(old, { linkDeployId: null, savedDeployId: null, hasLegacyLocal: false, emptyLocal: false, now })
+    expect(b.trips.map((t) => t.id)).toEqual([LEGACY_LOCAL_ID])
+  })
+  it('예시 보기는 목록에 여행을 넣지 않는다', () => {
+    const a = bootstrap({ ...emptyLib(), active: { kind: 'sample', id: SAMPLE_ID } }, { linkDeployId: null, savedDeployId: null, hasLegacyLocal: false, now })
+    expect(a.trips).toEqual([])
+    expect(a.active).toEqual({ kind: 'sample', id: SAMPLE_ID })
+  })
+  it('초안만 있고 초안을 닫았으면 홈(초안만)', () => {
+    const a = bootstrap({ ...emptyLib(), drafts: [filled()], active: null }, { linkDeployId: null, savedDeployId: null, hasLegacyLocal: false, now })
+    expect(a.active).toBeNull()
   })
   it('공유 링크로 열면 그 여행을 연다. 다른 여행을 열어 두었어도', () => {
     const a = { ...bootstrap(emptyLib(), { linkDeployId: null, savedDeployId: null, hasLegacyLocal: true, now }) }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { forgetDeployId, linkDeployId, rememberDeployId } from './api'
 import {
-  bootstrap, confirmDraft, LEGACY_LOCAL_KEY, newDraft, openDrafts, readLib, writeLib,
+  bootstrap, confirmDraft, LEGACY_LOCAL_KEY, newDraft, openDrafts, readLib, SAMPLE_ID, writeLib,
   type Active, type Draft, type Lib, type TripMeta,
 } from './library'
 import { newId } from './types'
@@ -23,12 +23,24 @@ function syncUrl(meta: TripMeta | undefined) {
   if (meta?.kind === 'shared' && meta.deployId) rememberDeployId(meta.deployId)
 }
 
+/** 예전 'local' 자리가 예시만 띄우던 빈 자리인지: 저장본이 없고, 기기 캐시에 저장 대기 변경도 없다 */
+function isEmptyLocal(): boolean {
+  if (localStorage.getItem(LEGACY_LOCAL_KEY) !== null) return false
+  try {
+    const c = JSON.parse(localStorage.getItem('tq.cache.local') ?? 'null')
+    return !c?.dirty
+  } catch {
+    return true
+  }
+}
+
 function init(): Lib {
   const saved = localStorage.getItem('tq.deploy')
   const lib = bootstrap(readLib(localStorage), {
     linkDeployId: linkDeployId(),
     savedDeployId: saved && ID_RE.test(saved) ? saved : null,
     hasLegacyLocal: localStorage.getItem(LEGACY_LOCAL_KEY) !== null,
+    emptyLocal: isEmptyLocal(),
     now: Date.now(),
   })
   save(lib)
@@ -36,6 +48,9 @@ function init(): Lib {
   if (a?.kind === 'trip') syncUrl(lib.trips.find((t) => t.id === a.id))
   return lib
 }
+
+const backTo = (l: Lib) => l.trips.find((t) => t.id === l.lastTrip) ?? l.trips[0]
+const toActive = (m: TripMeta | undefined): Active | null => (m ? { kind: 'trip', id: m.id } : null)
 
 /** 이 기기의 여행 목록·초안·지금 여는 것 */
 export function useLibrary() {
@@ -75,14 +90,14 @@ export function useLibrary() {
     [apply],
   )
 
-  /** 초안 지우기. 열려 있었으면 첫 여행으로 */
+  /** 초안 지우기. 열려 있었으면 직전 여행(없으면 홈)으로 */
   const discardDraft = useCallback(
     (id: string) =>
       apply((l) => {
-        const back = l.trips.find((t) => t.id === l.lastTrip) ?? l.trips[0]
-        if (l.active?.kind === 'draft' && l.active.id === id) syncUrl(back)
-        const active = l.active?.kind === 'draft' && l.active.id === id ? { kind: 'trip' as const, id: back.id } : l.active
-        return { ...l, drafts: l.drafts.filter((x) => x.id !== id), active }
+        const open = l.active?.kind === 'draft' && l.active.id === id
+        const back = backTo(l)
+        if (open) syncUrl(back)
+        return { ...l, drafts: l.drafts.filter((x) => x.id !== id), active: open ? toActive(back) : l.active }
       }),
     [apply],
   )
@@ -116,18 +131,24 @@ export function useLibrary() {
     [apply],
   )
 
-  /** 초안에서 나가기: 직전에 보던 여행으로 */
+  /** 초안·예시에서 나가기: 직전에 보던 여행으로. 확정 여행이 없으면 홈(첫 방문 또는 초안만) */
   const leaveDraft = useCallback(
     () =>
       apply((l) => {
-        const back = l.trips.find((t) => t.id === l.lastTrip) ?? l.trips[0]
+        const back = backTo(l)
         syncUrl(back)
-        return { ...l, active: { kind: 'trip', id: back.id } }
+        return { ...l, active: toActive(back) }
       }),
     [apply],
   )
 
-  return { lib, open, leaveDraft, startDraft, saveDraft, discardDraft, confirm, disconnect, drafts: openDrafts(lib) }
+  /** 예시 일정 둘러보기: 목록에 여행을 만들지 않고 예시만 연다 */
+  const openSample = useCallback(() => {
+    syncUrl(undefined)
+    apply((l) => ({ ...l, active: { kind: 'sample', id: SAMPLE_ID }, lastTrip: l.active?.kind === 'trip' ? l.active.id : l.lastTrip }))
+  }, [apply])
+
+  return { lib, open, leaveDraft, openSample, startDraft, saveDraft, discardDraft, confirm, disconnect, drafts: openDrafts(lib) }
 }
 
 export type LibraryStore = ReturnType<typeof useLibrary>

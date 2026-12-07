@@ -79,6 +79,12 @@ export default function Stage({
         <div className="topbar-title">
           <b>{trip.title}</b>
         </div>
+        <button className="topbar-edit" onClick={() => onEdit()} aria-label="일정 편집">
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M4 20h4L19 9l-4-4L4 16v4Z M13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+          </svg>
+          편집
+        </button>
         <SaveBadge store={store} />
       </header>
 

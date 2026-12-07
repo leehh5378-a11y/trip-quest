@@ -26,7 +26,7 @@ export default function LibrarySheet({ lib, currentId, mode, onClose }: { lib: L
         <div className="sheet-body lib-list">
           {mode === 'new' && <p className="note">작성하던 초안이 있어요. 이어서 쓰거나, 따로 새 초안을 만들 수 있어요.</p>}
 
-          {mode === 'switch' && (
+          {mode === 'switch' && lib.lib.trips.length > 0 && (
             <>
               <h3 className="lib-h">확정한 여행</h3>
               <ul>
@@ -36,11 +36,12 @@ export default function LibrarySheet({ lib, currentId, mode, onClose }: { lib: L
                   return (
                     <li key={m.id}>
                       <button className={`lib-row${on ? ' is-on' : ''}`} aria-current={on || undefined} onClick={() => go(() => lib.open({ kind: 'trip', id: m.id }))}>
-                        <b>
-                          {on ? '✓ ' : ''}
-                          {l.title}
-                        </b>
-                        <small>{l.sub}</small>
+                        <span className="lib-tag is-trip">확정</span>
+                        <span className="lib-text">
+                          <b>{l.title}</b>
+                          <small>{l.sub}</small>
+                        </span>
+                        {on ? <em className="lib-now">지금 보는 중</em> : <span className="lib-go" aria-hidden>›</span>}
                       </button>
                     </li>
                   )
@@ -55,11 +56,16 @@ export default function LibrarySheet({ lib, currentId, mode, onClose }: { lib: L
               <ul>
                 {lib.drafts.map((d) => {
                   const l = draftLine(d)
+                  const on = d.id === currentId
                   return (
                     <li key={d.id}>
-                      <button className="lib-row" onClick={() => go(() => lib.open({ kind: 'draft', id: d.id }))}>
-                        <b>{mode === 'new' ? `이어서 쓰기: ${l.title}` : l.title}</b>
-                        <small>{l.sub}</small>
+                      <button className={`lib-row${on ? ' is-on' : ''}`} aria-current={on || undefined} onClick={() => go(() => lib.open({ kind: 'draft', id: d.id }))}>
+                        <span className="lib-tag is-draft">초안</span>
+                        <span className="lib-text">
+                          <b>{mode === 'new' ? `이어서 쓰기: ${l.title}` : l.title}</b>
+                          <small>{l.sub}</small>
+                        </span>
+                        <span className="lib-go" aria-hidden>›</span>
                       </button>
                     </li>
                   )

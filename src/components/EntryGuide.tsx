@@ -11,29 +11,47 @@ const TEXT: Record<Exclude<TabId, 'trip'>, { title: string; body: string }> = {
 }
 
 /**
- * 초안만 열려 있을 때 일정·도장책·가방 탭의 진입 안내.
+ * 확정 여행이 열려 있지 않을 때 일정·도장책·가방 탭의 진입 안내.
+ * - 초안이 있으면: 그 초안 이어 쓰기(+ 확정한 여행이 있으면 그 여행 열기)
+ * - 아무것도 없으면: 새 일정 만들기 / 예시 일정 둘러보기
  * 예시 일정이나 다른 여행의 내용을 보여 주지 않아서 '이게 내 여행인가?' 하고 헷갈리지 않게 한다.
  */
-export default function EntryGuide({ tab, lib, draft, onTrip }: { tab: TabId; lib: LibraryStore; draft: Draft; onTrip: () => void }) {
+export default function EntryGuide({ tab, lib, draft, onTrip }: { tab: TabId; lib: LibraryStore; draft?: Draft; onTrip: (d?: Draft) => void }) {
   const t = TEXT[tab as Exclude<TabId, 'trip'>]
-  const l = draftLine(draft)
+  const l = draft && draftLine(draft)
   return (
     <main className="screen guide">
       <header className="pagehead">
         <h1>{t.title}</h1>
       </header>
-      <CityArt regionId={draft.regionId} variant="card" />
+      <CityArt regionId={draft?.regionId} variant="card" />
       <section className="card panel">
         <p className="guide-lead">{t.body}</p>
-        <p className="hint-sm">
-          지금은 <b>{l.title}</b>을(를) 작성 중이에요 · {l.sub}
-        </p>
-        <button className="btn btn-coral wide-in" onClick={onTrip}>
-          일정 짜기 이어서
-        </button>
-        <button className="btn btn-line wide-in" onClick={lib.leaveDraft}>
-          확정한 여행 열기
-        </button>
+        {draft && l ? (
+          <>
+            <p className="hint-sm">
+              지금 <b>{l.title}</b>을(를) 작성 중이에요 · {l.sub}
+            </p>
+            <button className="btn btn-coral wide-in" onClick={() => onTrip(draft)}>
+              일정 짜기 이어서
+            </button>
+            {lib.lib.trips.length > 0 && (
+              <button className="btn btn-line wide-in" onClick={lib.leaveDraft}>
+                확정한 여행 열기
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="hint-sm">아직 확정한 여행이 없어요.</p>
+            <button className="btn btn-coral wide-in" onClick={lib.startDraft}>
+              ＋ 새 일정 만들기
+            </button>
+            <button className="btn btn-line wide-in" onClick={lib.openSample}>
+              예시 일정 둘러보기
+            </button>
+          </>
+        )}
       </section>
     </main>
   )

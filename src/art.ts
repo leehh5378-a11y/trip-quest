@@ -1,3 +1,4 @@
+import japanPoster from './assets/art/japan/poster.webp'
 import okiCover from './assets/art/okinawa/cover.webp'
 import okiGate from './assets/art/okinawa/gate.webp'
 import okiRoof from './assets/art/okinawa/roof.webp'
@@ -32,6 +33,13 @@ export const ART: Record<string, ArtSet> = {
   },
   // 도쿄·오사카·후쿠오카·교토·삿포로: 아직 그림 없음 → 공통 그림
 }
+/**
+ * 첫 방문 홈 포스터(시안 B 왼쪽). 특정 여행지가 정해지기 전에만 쓴다.
+ * 출처: 사용자 제공 시안 design-refs/B_home.png 에서 UI 글자 없는 그림 부분만 잘라 임시 사용. 원본 받으면 교체.
+ * 후지산이 보이므로 특정 도시 여행의 대체 그림으로는 쓰지 않는다(그때는 CityArt 공통 그림).
+ */
+export const JAPAN_POSTER = japanPoster
+
 /** 지붕 장식처럼 한 지역에만 있는 보조 그림 */
 export const EXTRA = { okinawaRoof: okiRoof }
 

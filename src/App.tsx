@@ -8,7 +8,9 @@ import EntryGuide from './components/EntryGuide'
 import Recs from './components/Recs'
 import Stage from './components/Stage'
 import TabBar, { type TabId } from './components/TabBar'
-import type { TripMeta } from './library'
+import Welcome from './components/Welcome'
+import { SAMPLE_META, type TripMeta } from './library'
+import { latestDraft } from './libText'
 import { useBackLayer } from './nav'
 import { useTrip } from './store'
 import { useLibrary, type LibraryStore } from './useLibrary'
@@ -35,7 +37,8 @@ export default function App() {
 
   const a = lib.lib.active
   const draft = a?.kind === 'draft' ? lib.lib.drafts.find((x) => x.id === a.id) : undefined
-  const meta = lib.lib.trips.find((t) => t.id === a?.id) ?? lib.lib.trips[0]
+  // 지금 여는 여행: 확정 여행 또는 예시. 둘 다 아니면 홈(첫 방문·초안만)
+  const meta = a?.kind === 'sample' ? SAMPLE_META : a?.kind === 'trip' ? lib.lib.trips.find((t) => t.id === a.id) : undefined
 
   // 초안을 새로 열면 여행 탭으로
   useEffect(() => {
@@ -48,8 +51,12 @@ export default function App() {
         <ScrollKeeper key={`${draft.id}:${tab}`} id={`${draft.id}:${tab}`}>
           {tab === 'trip' ? <DraftFlow key={draft.id} draft={draft} lib={lib} /> : <EntryGuide tab={tab} lib={lib} draft={draft} onTrip={() => setTab('trip')} />}
         </ScrollKeeper>
-      ) : (
+      ) : meta ? (
         <TripApp key={meta.id} meta={meta} lib={lib} tab={tab} setTab={setTab} />
+      ) : (
+        <ScrollKeeper key={`home:${tab}`} id={`home:${tab}`}>
+          {tab === 'trip' ? <Welcome lib={lib} /> : <EntryGuide tab={tab} lib={lib} draft={latestDraft(lib.drafts)} onTrip={(d) => d && lib.open({ kind: 'draft', id: d.id })} />}
+        </ScrollKeeper>
       )}
       <TabBar tab={tab} onTab={setTab} />
     </>
@@ -151,9 +158,11 @@ function TripApp({ meta, lib, tab, setTab }: { meta: TripMeta; lib: LibraryStore
           trip={trip}
           lib={lib}
           onPlay={() => openPlan({ name: 'play' })}
-          onEdit={() => openPlan({ name: 'edit', from: 'trip' })}
-          onRecs={() => openPlan({ name: 'recs', from: 'trip' })}
-          onBook={() => setTab('book')}
+          onOpenPlace={(d, q) => {
+            setDay(d)
+            setQuest(q)
+            openPlan({ name: 'play' })
+          }}
         />
       )}
       {tab === 'plan' && plan.name === 'play' && (

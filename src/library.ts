@@ -68,12 +68,14 @@ export interface Draft {
   confirmedTripId?: string
 }
 
-export type Active = { kind: 'trip' | 'draft'; id: string }
+/** trip: 확정 여행 / draft: 작성 중인 초안 / sample: 예시 일정 둘러보기(목록에 넣지 않는다) */
+export type Active = { kind: 'trip' | 'draft' | 'sample'; id: string }
 
 export interface Lib {
   v: 2
   trips: TripMeta[]
   drafts: Draft[]
+  /** null 이면 홈(확정 여행 없음: 첫 방문 또는 초안만) */
   active: Active | null
   /** 초안을 열기 직전에 보던 여행(초안에서 나갈 때 돌아갈 곳) */
   lastTrip?: string
@@ -104,6 +106,13 @@ export function sharedMeta(deployId: string, now: number): TripMeta {
 export function legacyLocalMeta(now: number): TripMeta {
   return { id: LEGACY_LOCAL_ID, kind: 'local', storeKey: LEGACY_LOCAL_KEY, cacheKey: 'tq.cache.local', createdAt: now }
 }
+/**
+ * 예시 일정 보기 전용 자리. 여행 목록(trips)에 넣지 않아서, 예시를 보기만 해서는 확정 여행이 생기지 않는다.
+ * 예시에서 찍은 도장은 이 자리에만 남는다.
+ */
+export const SAMPLE_ID = 'sample'
+export const SAMPLE_META: TripMeta = { id: SAMPLE_ID, kind: 'local', storeKey: 'tq.sample.trip', cacheKey: 'tq.cache.sample', createdAt: 0 }
+
 export function localMeta(id: string, now: number, fromDraft?: string): TripMeta {
   return { id, kind: 'local', storeKey: `tq.trip.${id}`, cacheKey: `tq.cache.local.${id}`, createdAt: now, fromDraft }
 }
@@ -113,27 +122,32 @@ export function localMeta(id: string, now: number, fromDraft?: string): TripMeta
  * @param linkDeployId 이번에 연 주소의 #k= 값(있으면 그 공유 여행을 연다)
  * @param savedDeployId 예전에 이 기기에 기억한 배포 ID(tq.deploy)
  * @param hasLegacyLocal 예전 이 기기 여행(tq.local.trip)이 있는지
+ * @param emptyLocal 'local' 자리가 예시만 띄우던 빈 자리인지(저장본·저장 대기 변경 없음). 그러면 목록에서 뺀다
  */
 export function bootstrap(
   lib: Lib,
-  o: { linkDeployId: string | null; savedDeployId: string | null; hasLegacyLocal: boolean; now: number },
+  o: { linkDeployId: string | null; savedDeployId: string | null; hasLegacyLocal: boolean; emptyLocal?: boolean; now: number },
 ): Lib {
-  const trips = [...lib.trips]
+  // 예전에는 여행이 없으면 빈 'local' 자리를 만들어 예시 일정을 띄웠다. 이제 그 자리는 첫 방문 홈으로 바뀐다
+  const trips = lib.trips.filter((t) => !(o.emptyLocal && !o.hasLegacyLocal && t.id === LEGACY_LOCAL_ID))
   const has = (id: string) => trips.some((t) => t.id === id)
   for (const d of [o.savedDeployId, o.linkDeployId]) {
     if (d && !has(sharedId(d))) trips.push(sharedMeta(d, o.now))
   }
   if (o.hasLegacyLocal && !has(LEGACY_LOCAL_ID)) trips.push(legacyLocalMeta(o.now))
-  // 아무 여행도 없으면 예전처럼 이 기기 여행 자리 하나(예시 일정이 보인다)
-  if (!trips.length) trips.push(legacyLocalMeta(o.now))
 
   let active = lib.active
   if (o.linkDeployId) active = { kind: 'trip', id: sharedId(o.linkDeployId) }
   const valid =
     active &&
-    (active.kind === 'trip' ? trips.some((t) => t.id === active!.id) : lib.drafts.some((d) => d.id === active!.id && !d.confirmedTripId))
-  if (!valid) active = { kind: 'trip', id: trips[0].id }
-  return { ...lib, trips, active }
+    (active.kind === 'trip'
+      ? trips.some((t) => t.id === active!.id)
+      : active.kind === 'draft'
+        ? lib.drafts.some((d) => d.id === active!.id && !d.confirmedTripId)
+        : active.kind === 'sample')
+  if (!valid) active = trips[0] ? { kind: 'trip', id: trips[0].id } : null
+  const lastTrip = lib.lastTrip && trips.some((t) => t.id === lib.lastTrip) ? lib.lastTrip : undefined
+  return { ...lib, trips, active, lastTrip }
 }
 
 export const openDrafts = (lib: Lib) => lib.drafts.filter((d) => !d.confirmedTripId)

@@ -2675,3 +2675,298 @@ html.kb-open .draft-actions {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ───────── 03단계 · 여행 홈(시안 B)과 여행 바꾸기 ───────── */
+.home {
+  display: block;
+  padding-bottom: 24px;
+}
+.home-brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  padding: 10px 16px 8px;
+}
+.home-brand h1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.home-logo {
+  width: 26px;
+  height: 30px;
+  flex: none;
+}
+.home-brand-right {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.home-brand-right .badge {
+  max-width: 110px;
+  font-size: 11px;
+}
+.home-art {
+  aspect-ratio: 646 / 441;
+  overflow: hidden;
+  background: var(--paper-2);
+}
+.home-art .art,
+.home-art .cover-photo,
+.home-art .cover-photo img,
+.home-poster {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.home.is-today .home-art {
+  aspect-ratio: auto;
+  height: 112px;
+}
+.home-body {
+  padding: 20px 20px 0;
+}
+.home-body.is-center {
+  padding-top: 32px;
+  text-align: center;
+}
+.home-hero {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.home-lead {
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.home-label {
+  display: inline-block;
+  margin: 0 0 6px;
+  padding-bottom: 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 700;
+  background: linear-gradient(var(--vermilion), var(--vermilion)) left bottom / 24px 2px no-repeat;
+}
+.home-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.home-title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+.home-title-row .link-btn {
+  flex: none;
+  margin: 0;
+  padding: 8px 0 8px 8px;
+  min-height: 44px;
+  color: var(--teal);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.home-meta {
+  margin: 6px 0 0;
+  color: var(--ink);
+  font-size: 16px;
+}
+.home-tagline {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.home-sub {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.home-sub b {
+  color: var(--vermilion);
+}
+.home-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+.home-actions .btn-big {
+  width: 100%;
+  font-size: 17px;
+}
+.home-link {
+  display: block;
+  margin: 18px auto 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.draft-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px 4px;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.draft-row > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.draft-row small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.draft-row b {
+  font-size: 16px;
+}
+.draft-row em {
+  flex: none;
+  color: var(--teal);
+  font-style: normal;
+  font-weight: 700;
+}
+
+/* 여행 중 오늘 카드 */
+.today-card {
+  margin: -20px 16px 0;
+  position: relative;
+}
+.today-next {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  align-items: baseline;
+  margin: 2px 0 0;
+}
+.today-time {
+  grid-row: span 2;
+  color: var(--vermilion);
+  font-size: 18px;
+  font-weight: 800;
+}
+.today-next b {
+  font-size: 18px;
+}
+.today-next small {
+  color: var(--ink-2);
+}
+.today-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.today-actions .btn {
+  text-decoration: none;
+}
+.today-done {
+  margin: 4px 0 0;
+  font-weight: 700;
+}
+
+/* 여행 바꾸기 목록: 시안 H 의 줄 모양 */
+.lib-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.lib-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.lib-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.lib-tag.is-trip {
+  background: var(--vermilion-soft);
+  color: var(--vermilion-dark);
+}
+.lib-tag.is-draft {
+  border: 1px dashed var(--line);
+  color: var(--ink-2);
+}
+.lib-now {
+  flex: none;
+  color: var(--vermilion);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.lib-go {
+  flex: none;
+  color: var(--ink-2);
+  font-size: 20px;
+}
+
+/* 내 일정 제목 옆 편집 */
+.topbar-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.topbar-edit svg {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 360px) {
+  .home-hero {
+    font-size: 28px;
+  }
+  .home-title {
+    font-size: 26px;
+  }
+}
+@media (max-width: 360px) {
+  .home-brand:has(.home-brand-right) {
+    justify-content: flex-start;
+  }
+}
