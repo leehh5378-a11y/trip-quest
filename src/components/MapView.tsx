@@ -1,9 +1,11 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Place } from '../types'
 import { hasPos } from '../util'
+import { loadGoogleMaps, mapsFailed, mapsKey } from '../gmaps'
+import GoogleMap from './GoogleMap'
 
 const icon = (n: number, kind: string, active: boolean, done: boolean) =>
   L.divIcon({
@@ -51,6 +53,23 @@ export default function MapView({
   const cur = places[active]
   const focus = cur && hasPos(cur) ? ([cur.lat!, cur.lng!] as [number, number]) : null
 
+  // 구글 지도 키가 있으면 구글 지도, 없거나 실패하면 OpenStreetMap
+  const [engine, setEngine] = useState<'wait' | 'google' | 'osm'>(mapsFailed ? 'osm' : 'wait')
+  useEffect(() => {
+    if (mapsFailed) return
+    let live = true
+    mapsKey()
+      .then((k) => (k ? loadGoogleMaps(k).then(() => 'google' as const) : ('osm' as const)))
+      .catch(() => 'osm' as const)
+      .then((e) => live && setEngine(mapsFailed ? 'osm' : e))
+    const fail = () => setEngine('osm')
+    window.addEventListener('tq-maps-failed', fail)
+    return () => {
+      live = false
+      window.removeEventListener('tq-maps-failed', fail)
+    }
+  }, [])
+
   if (!pts.length)
     return (
       <div className="map map-empty">
@@ -59,6 +78,9 @@ export default function MapView({
         편집에서 [위치 찾기]로 넣을 수 있어요.
       </div>
     )
+
+  if (engine === 'wait') return <div className="map map-empty">지도 펼치는 중…</div>
+  if (engine === 'google') return <GoogleMap pts={pts} active={active} onPick={onPick} />
 
   return (
     <MapContainer className="map" center={line[0]} zoom={13} zoomControl={false}>

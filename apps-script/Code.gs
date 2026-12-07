@@ -335,7 +335,8 @@ function trashUnusedPhotos_(t) {
 
 // ───────── 바깥 정보: 구글 장소(Places API New) · 네이버 블로그 검색(NAVER API HUB) ─────────
 // 키는 코드에 넣지 않는다. [프로젝트 설정 → 스크립트 속성]에 직접 넣는다.
-//   GOOGLE_PLACES_KEY            구글 Places API (New) 키
+//   GOOGLE_PLACES_KEY            구글 Places API (New) 키 (서버 전용, 앱에 안 보냄)
+//   MAPS_BROWSER_KEY             구글 지도 JavaScript API 키 (웹사이트 주소 제한 걸고, 앱에 보냄)
 //   NAVER_HUB_ID, NAVER_HUB_SECRET  NAVER API HUB 검색 API 키 (있으면 이쪽을 먼저 씀)
 //   NAVER_CLIENT_ID, NAVER_CLIENT_SECRET  예전 developers.naver.com 검색 API 키 (HUB 키가 없을 때)
 //   GOOGLE_DAILY_LIMIT (선택, 기본 150)  NAVER_DAILY_LIMIT (선택, 기본 3000)
@@ -358,7 +359,9 @@ function setupApis() {
 
 function apis_() {
   var p = PropertiesService.getScriptProperties();
-  return { google: !!p.getProperty('GOOGLE_PLACES_KEY'), naver: !!naverApi_() };
+  // 지도 키는 브라우저용(웹사이트 주소 제한 필수)이라 앱에 내려 보낸다. 장소 키는 절대 내려 보내지 않는다.
+  var mapsKey = p.getProperty('MAPS_BROWSER_KEY') || '';
+  return { google: !!p.getProperty('GOOGLE_PLACES_KEY'), naver: !!naverApi_(), mapsKey: /^[A-Za-z0-9_-]{20,60}$/.test(mapsKey) ? mapsKey : '' };
 }
 
 /** 네이버 검색: API HUB 키가 있으면 그쪽, 없으면 예전 developers.naver.com 키. 둘 다 없으면 null. */
@@ -441,7 +444,7 @@ function blogCounts_(names, region) {
   var out = names.map(function () { return null; });
   var todo = [];
   names.forEach(function (n, i) {
-    var short = String(n).replace(/\(.*?\)|（.*?）/g, '').replace(/\s+\S*점$/, '').trim();
+    var short = String(n).replace(/\(.*?\)|（.*?）/g, '').replace(/\s*[\/|·].*$/, '').replace(/\s+\S*점$/, '').trim();
     var hit = cache.get(hash_('blog|' + short + '|' + region));
     if (hit !== null) out[i] = Number(hit);
     else if (short) todo.push({ i: i, short: short });
