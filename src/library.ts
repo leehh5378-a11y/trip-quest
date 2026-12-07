@@ -49,6 +49,10 @@ export interface DraftItem {
   address?: string
   mapUrl?: string
   memo?: string
+  /** 정해 둔 시각(예약 등, HH:MM). 있으면 다시 추천해도 남는다 */
+  time?: string
+  /** 고정: 다시 추천해도 남는다 */
+  fixed?: boolean
 }
 export interface DraftDay {
   id: string
@@ -79,7 +83,7 @@ export interface Draft {
   /** 날짜를 줄이거나 도시를 바꿔서 일차에서 빠진 장소. 사용자가 다시 배치하거나 직접 정리한다 */
   orphans?: Orphan[]
   /** conditions: STEP 1~4 / places: 조건 저장 후 장소 고르기 */
-  phase?: 'conditions' | 'places'
+  phase?: 'conditions' | 'places' | 'review'
   /** 확정해서 만든 여행 ID. 있으면 다시 확정해도 새로 만들지 않는다 */
   confirmedTripId?: string
 }
@@ -338,7 +342,7 @@ export function draftToTrip(d: Draft): Trip {
       return {
         id: it.id,
         venueId: it.venueId,
-        time: '',
+        time: it.time ?? '',
         kind,
         name: it.name,
         localName: s?.ja,

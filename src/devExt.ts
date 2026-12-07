@@ -27,7 +27,19 @@ export async function mockExt(params: Record<string, string>): Promise<unknown> 
   if (fail === 'down') throw new Error('서버 응답 503')
 
   if (params.action === 'apis') return { google: true, naver: true, mapsKey: '' }
-  if (params.action === 'check') return { place: null }
+  if (params.action === 'check') {
+    const q = (params.q ?? '').trim()
+    const c = regionFromName(q)
+    if (!c || q === c.ko) return { place: null }
+    const name = q.replace(c.ko, '').trim()
+    return {
+      place: {
+        id: 'mock-chk-' + hash(q), name, address: `${c.pref} (개발용 예시 주소)`, lat: c.lat + 0.003, lng: c.lng + 0.002, rating: null, reviews: 0,
+        type: 'point_of_interest', types: [], typeKo: '', status: 'OPERATIONAL', openNow: null, hours: [],
+        mapsUri: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name)}`, area: '', mock: true,
+      } satisfies ExtPlace,
+    }
+  }
   if (params.action !== 'popular') throw new Error('개발용 가짜 서버: 모르는 요청')
 
   const city = regionFromName(params.region)

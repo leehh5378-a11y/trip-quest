@@ -2,19 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { PREF_GROUPS, pickAreas, spotById, type AreaPick } from '../data/places'
 import {
   changeDraftCity, draftWindows, stepProblem, syncDraftDays, tripLength, validStep,
-  type Draft, type DraftItem, type Orphan, type Transport,
+  type Draft, type Orphan, type Transport,
 } from '../library'
 import { useBackLayer } from '../nav'
-import { blogSearchUrl } from '../ext'
-import { CATS, catKo, type Cat } from '../recs/cats'
-import { candToItem, dayBudget, directionsUrl, fmtMin, itemToCand, mergeCands, oursFor, rank, type Cand, type Ranked } from '../recs/engine'
-import { useExtCands } from '../recs/useCands'
 import { REGION_LIST, regionById, searchCities, type Region } from '../regions'
 import type { Pace } from '../recs/plan'
 import { newId } from '../types'
 import type { LibraryStore } from '../useLibrary'
 import { shortDate } from '../util'
 import CityArt from './CityArt'
+import PlacePicker, { DraftReview } from './PlacePicker'
 
 /**
  * 새 일정 만들기(초안, 시안 C~F). 고칠 때마다 이 기기에 바로 저장된다.
@@ -71,7 +68,8 @@ export default function DraftFlow({ draft, lib }: { draft: Draft; lib: LibrarySt
   // 휴대폰 뒤로가기: 이전 단계로
   useBackLayer(d.phase !== 'places' && d.step > 1, () => go((d.step - 1) as Step))
 
-  if (d.phase === 'places') return <DraftPlaces d={d} put={put} lib={lib} onBack={() => put({ ...d, phase: 'conditions', step: 4 })} />
+  if (d.phase === 'places') return <PlacePicker d={d} put={put} onBack={() => put({ ...d, phase: 'conditions', step: 4 })} />
+  if (d.phase === 'review') return <DraftReview d={d} lib={lib} onBack={() => put({ ...d, phase: 'places' })} onDay={(i) => put({ ...d, phase: 'places', activeDay: i })} />
 
   const problem = stepProblem(d, d.step)
   const next = () => (returnTo && !problem ? go(returnTo) : go((d.step + 1) as Step))
@@ -583,248 +581,6 @@ function Step4({ d, put, edit, lib }: { d: Draft; put: (d: Draft) => void; edit:
         초안 지우기
       </button>
     </section>
-  )
-}
-
-/* ───────── 장소 고르기(임시 화면: 06단계에서 시안 G 로 다시 만든다. 05단계는 추천 엔진 연결) ───────── */
-function DraftPlaces({ d, put, lib, onBack }: { d: Draft; put: (d: Draft) => void; lib: LibraryStore; onBack: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const [cat, setCat] = useState<Cat>('see')
-  const [more, setMore] = useState(false)
-  const [manual, setManual] = useState('')
-  useBackLayer(true, onBack)
-  const di = Math.min(d.activeDay, d.days.length - 1)
-  const day = d.days[di]
-  const city = regionById(d.regionId)
-  const ext = useExtCands(d.regionId, city?.ko ?? d.regionName, cat)
-  const ours = useMemo(() => oursFor(d.regionId), [d.regionId])
-  const all = useMemo(() => mergeCands(ours, ext.kind === 'ok' ? ext.items : []), [ours, ext])
-  const reorphans = (d.orphans ?? []).filter((o) => o.why === 'dates')
-
-  const confirm = () => {
-    if (busy) return
-    setBusy(true)
-    const e = lib.confirm(d.id)
-    setBusy(false)
-    setErr(e)
-  }
-  if (!day) return null
-
-  const budget = dayBudget(d, di, day.items.map(itemToCand))
-  const placed = new Map<string, number[]>()
-  d.days.forEach((x, i) => {
-    if (i !== di) for (const it of x.items) placed.set(it.venueId, [...(placed.get(it.venueId) ?? []), i + 1])
-  })
-  const { fits, more: blocked } = rank(
-    all.filter((c) => c.cat === cat),
-    {
-      prefs: d.prefs,
-      top: d.topPref,
-      date: day.date,
-      budget,
-      dayItems: day.items.map(itemToCand),
-      placed,
-      pinned: new Set(d.pinned.map((p) => p.venueId)),
-    },
-  )
-  const shown = more ? fits : fits.slice(0, 6)
-  const rest = fits.length - shown.length + blocked.length
-  const anchor = (() => {
-    const pts = day.items.filter((x) => x.lat != null && x.lng != null)
-    const last = pts[pts.length - 1]
-    return last ? { lat: last.lat!, lng: last.lng! } : null
-  })()
-  const inDay = new Set(day.items.map((x) => x.venueId))
-  const setItems = (items: DraftItem[]) => put({ ...d, days: d.days.map((x, i) => (i === di ? { ...x, items } : x)) })
-  const toggle = (c: Cand) => {
-    if (inDay.has(c.id)) setItems(day.items.filter((x) => x.venueId !== c.id))
-    else setItems([...day.items, candToItem(c, newId())])
-  }
-  const addManual = () => {
-    const name = manual.trim()
-    if (!name) return
-    setItems([...day.items, { id: newId(), venueId: 'm:' + newId(), name, cat, src: 'manual', stayMin: 60 }])
-    setManual('')
-  }
-  const showGoogle = ext.kind === 'ok' && ext.items.length > 0
-
-  return (
-    <main className="screen draft2">
-      <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="조건 확인으로">
-          ←
-        </button>
-        <b className="topbar-title">상세 일정 짜기</b>
-        <span className="save-badge">✓ 초안 저장됨</span>
-      </header>
-      <section className="d2-body">
-        <p className="d2-mini">{ticketTitle(d)}</p>
-        <nav className="tabs" aria-label="일차">
-          {d.days.map((x, i) => (
-            <button key={x.id} className={`tab${i === di ? ' is-active' : ''}`} aria-current={i === di} onClick={() => put({ ...d, activeDay: i })}>
-              <small>{i + 1}일차</small>
-              <span>{shortDate(x.date)}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="budget">
-          <b>
-            {di + 1}일차 · {fmtMin(budget.start)}~{fmtMin(budget.end)} <em className="tag-est">추정</em>
-          </b>
-          <span>
-            담은 곳 {budget.count}/{budget.maxVisits}
-            {budget.count < budget.maxVisits && budget.left > 0 ? ` · 남은 시간 약 ${Math.round(budget.left / 30) / 2}시간` : ' · 이 날은 꽉 찼어요'}
-          </span>
-          {budget.note && <small>{budget.note}</small>}
-        </div>
-
-        {reorphans.length > 0 && (
-          <div className="card panel">
-            <b>다시 넣을 장소</b>
-            {reorphans.map((o) => (
-              <div key={o.id} className="pick-row">
-                <span>
-                  {o.name} <small>원래 {shortDate(o.from)}</small>
-                </span>
-                <button
-                  className="btn btn-sm btn-line"
-                  onClick={() =>
-                    put({
-                      ...d,
-                      orphans: (d.orphans ?? []).filter((x) => x.id !== o.id),
-                      days: d.days.map((x, i) => (i === di ? { ...x, items: [...x.items, { ...o, from: undefined, why: undefined, regionId: undefined } as DraftItem] } : x)),
-                    })
-                  }
-                >
-                  이 날에 넣기
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="choice cat-tabs" role="radiogroup" aria-label="분류">
-          {CATS.map((c) => (
-            <button key={c.id} role="radio" aria-checked={cat === c.id} className={`choice-btn${cat === c.id ? ' is-on' : ''}`} onClick={() => (setCat(c.id), setMore(false))}>
-              {c.ko}
-            </button>
-          ))}
-        </div>
-        <p className="hint-sm ext-status" aria-live="polite">
-          {ext.kind === 'loading' && '구글 장소·블로그 정보를 불러오는 중… 우리 추천은 먼저 보여요.'}
-          {ext.kind === 'off' && ext.msg}
-          {ext.kind === 'error' && `구글 정보를 불러오지 못했어요 — ${ext.msg} 우리 추천과 직접 추가는 그대로 쓸 수 있어요.`}
-          {ext.kind === 'ok' && !ext.items.length && '구글에서 이 분류 결과가 없어요.'}
-          {ext.kind === 'ok' && ext.mock && ' 지금 보이는 구글·블로그 숫자는 개발용 예시예요.'}
-        </p>
-
-        <h3 className="d2-h d2-h-sm">이 날 다닐 수 있는 곳</h3>
-        {shown.length === 0 && <p className="hint-sm">{all.some((c) => c.cat === cat) ? '이 날 남은 시간에 맞는 곳이 없어요. 아래 더 보기에서 비교해 보세요.' : '이 분류는 아직 추천 자료가 없어요. 아래에서 직접 추가할 수 있어요.'}</p>}
-        <div className="cand-list">
-          {shown.map((r) => (
-            <CandRow key={r.c.id} r={r} on={inDay.has(r.c.id)} onToggle={() => toggle(r.c)} from={anchor} transport={d.transport} region={city?.ko ?? ''} />
-          ))}
-        </div>
-        {rest > 0 && (
-          <button className="btn btn-line btn-wide" aria-expanded={more} onClick={() => setMore(!more)}>
-            {more ? '접기' : `비교해 볼 곳 더 보기 (${rest})`}
-          </button>
-        )}
-        {more && blocked.length > 0 && (
-          <div className="cand-list is-blocked">
-            {blocked.map((r) => (
-              <CandRow key={r.c.id} r={r} on={inDay.has(r.c.id)} onToggle={() => toggle(r.c)} from={anchor} transport={d.transport} region={city?.ko ?? ''} />
-            ))}
-          </div>
-        )}
-        {(showGoogle || ext.kind === 'ok') && (
-          <p className="attrib">
-            {showGoogle && 'Google 지도 장소 정보'}
-            {ext.kind === 'ok' && ext.naver && ' · 블로그 수: 네이버 검색'}
-          </p>
-        )}
-
-        <div className="manual-add">
-          <label htmlFor="manual-name">직접 추가</label>
-          <div>
-            <input id="manual-name" value={manual} placeholder="장소 이름" onChange={(e) => setManual(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && addManual()} />
-            <button className="btn btn-sm btn-line" disabled={!manual.trim()} onClick={addManual}>
-              추가
-            </button>
-          </div>
-        </div>
-
-        <h3 className="d2-h d2-h-sm">
-          {di + 1}일차에 담은 장소 <em className="num">{day.items.length}</em>
-        </h3>
-        {day.items.map((it) => (
-          <div key={it.id} className="pick-row">
-            <span>
-              {it.name} <small>{it.cat ? catKo(it.cat) : ''}{it.src === 'manual' ? ' · 직접 추가' : ''}</small>
-            </span>
-            <button className="link-btn" onClick={() => setItems(day.items.filter((x) => x.id !== it.id))}>
-              빼기
-            </button>
-          </div>
-        ))}
-        <p className="hint-sm">이 화면은 임시예요. 다음 단계에서 시안대로 다시 만들어요.</p>
-        {err && (
-          <p className="note warn" role="alert">
-            {err}
-          </p>
-        )}
-      </section>
-      <div className="d2-bottom">
-        <button className="btn btn-coral btn-big" disabled={busy} onClick={confirm}>
-          내 일정으로 확정
-        </button>
-      </div>
-    </main>
-  )
-}
-
-function CandRow({ r, on, onToggle, from, transport, region }: { r: Ranked; on: boolean; onToggle: () => void; from: { lat: number; lng: number } | null; transport: Draft['transport']; region: string }) {
-  const { c } = r
-  const g = c.google
-  return (
-    <article className={`cand${on ? ' is-on' : ''}`}>
-      <div className="cand-main">
-        <b className="cand-name">{c.name}</b>
-        <small className="cand-area">
-          {[c.areaKo, CATS.find((x) => x.id === c.cat)?.subs.find((s) => s.id === c.sub)?.ko].filter(Boolean).join(' · ')}
-        </small>
-        {r.reasons.length > 0 && <p className="cand-why">{r.reasons.join(' · ')}</p>}
-        {c.ours?.note && <p className="cand-note">{c.ours.note}</p>}
-        <div className="cand-src">
-          {c.ours && <span className="src src-ours">우리 추천</span>}
-          {g && (
-            <a className="src src-g" href={g.mapsUri} target="_blank" rel="noreferrer">
-              구글{g.rating ? ` ★${g.rating}` : ''}{g.reviews ? ` (${g.reviews.toLocaleString()})` : ''}
-              {g.mock ? ' · 예시' : ''}
-            </a>
-          )}
-          {c.blog != null && (
-            <a className="src src-n" href={blogSearchUrl(`${c.name} ${region}`)} target="_blank" rel="noreferrer">
-              블로그 {c.blog.toLocaleString()}건{g?.mock ? ' · 예시' : ''}
-            </a>
-          )}
-        </div>
-        <p className="cand-move">
-          {r.dist != null ? `담은 곳에서 직선 ${r.dist < 10 ? r.dist.toFixed(1) : Math.round(r.dist)}km · 이동시간 확인 필요 · ` : ''}
-          <a href={directionsUrl(from, c, transport)} target="_blank" rel="noreferrer">
-            길찾기
-          </a>
-        </p>
-        {r.checks.length > 0 && <p className="cand-check">{r.checks.join(' · ')}</p>}
-        {r.blocked && <p className="cand-block">{r.blocked}</p>}
-        {r.otherDays.length > 0 && <p className="cand-check">{r.otherDays.join('·')}일차에도 담았어요</p>}
-      </div>
-      <button className={`btn btn-sm ${on ? 'btn-paper2' : 'btn-line'}`} aria-pressed={on} aria-label={`${c.name} ${on ? '빼기' : '담기'}`} onClick={onToggle}>
-        {on ? '✓ 담김' : '＋ 담기'}
-      </button>
-    </article>
   )
 }
 

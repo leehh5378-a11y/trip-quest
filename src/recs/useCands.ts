@@ -50,3 +50,8 @@ export function useExtCands(cityId: string, cityKo: string, cat: Cat): ExtState 
     return { kind: 'loading' }
   }, [ready, offline, key, res])
 }
+
+/** 이 도시에서 지금까지 불러온 구글 후보 전부(분류 상관없이, 이 화면이 열려 있는 동안만) */
+export function loadedExt(cityId: string): Cand[] {
+  return [...mem.entries()].filter(([k]) => k.startsWith(cityId + '|')).flatMap(([, v]) => v.items)
+}
