@@ -16,6 +16,17 @@ import Popular, { ExtStats, Hours, REGIONS } from "./Popular";
 import { buildAutoPlan, gatherAuto, type AutoRec } from "../recs/auto";
 import { checkPlace, extReady, STATUS_KO, type ExtPlace } from "../ext";
 
+/** 지역을 바꿔 일정을 새로 짜면, 예전 지역 이름이 들어간 제목·문구도 새 지역으로 바꾼다 (직접 쓴 제목은 그대로). */
+export function retitle(t: Trip, region: string, nDays: number): Pick<Trip, "title" | "tagline"> {
+  const others = [...REGIONS, t.region.trim()].filter((r) => r && r !== region);
+  const stale = (s: string) => !s.trim() || t.isSample || others.some((r) => s.includes(r));
+  const len = nDays > 1 ? `${nDays - 1}박 ${nDays}일` : "당일치기";
+  return {
+    title: stale(t.title) ? `${region} ${len}` : t.title,
+    tagline: stale(t.tagline) ? `${region} 인기 장소에서 도장 모으는 모험` : t.tagline,
+  };
+}
+
 const PACES: { id: Pace; ko: string; sub: string }[] = [
   { id: "relaxed", ko: "여유", sub: "하루 4곳" },
   { id: "normal", ko: "보통", sub: "하루 5곳" },
@@ -130,9 +141,11 @@ export default function Recs({
     store.update((t) => {
       let days = applyPlan(t.days, plan, mode, (i) => addDays(start, i));
       if (mode === "replace") days = days.slice(0, Math.max(plan.length, 1));
+      const region = planRegion.trim() || t.region;
       return {
         ...t,
-        region: planRegion.trim() || t.region,
+        ...(mode === "replace" ? retitle(t, region, days.length) : {}),
+        region,
         isSample: false,
         routeIsExample: true,
         days,

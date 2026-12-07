@@ -453,6 +453,7 @@ var PLACE_FIELDS = [
   'places.rating', 'places.userRatingCount', 'places.primaryType', 'places.primaryTypeDisplayName',
   'places.types', 'places.businessStatus', 'places.googleMapsUri',
   'places.currentOpeningHours.openNow', 'places.regularOpeningHours.weekdayDescriptions',
+  'places.editorialSummary', 'places.addressComponents',
 ].join(',');
 var EXT_CACHE_SEC = 6 * 60 * 60; // 6시간만 잠깐 보관
 
@@ -491,13 +492,16 @@ function popular_(region, cat) {
   region = word_(region, 20);
   cat = word_(cat, 20);
   if (!region) throw new Error('지역을 적어 주세요.');
-  return cached_('pop|' + region + '|' + cat, function () {
+  return cached_('pop2|' + region + '|' + cat, function () {
     var places = placesSearch_(region + ' ' + (cat || '가볼 만한 곳'), 20).filter(function (x) {
       return x.lat != null && x.lat > 24 && x.lat < 46 && x.lng > 122 && x.lng < 154; // 일본 안쪽만
     });
     var api = apis_();
     var counts = api.naver && places.length ? blogCounts_(places.map(function (x) { return x.name; }), region) : null;
-    places.forEach(function (x, i) { x.blog = counts ? counts[i] : null; });
+    places.forEach(function (x, i) {
+      x.blog = counts && counts[i] ? counts[i].n : null;
+      x.blogSnippet = counts && counts[i] ? counts[i].s : '';
+    });
     return { items: places, naver: !!counts };
   });
 }
@@ -505,7 +509,7 @@ function popular_(region, cat) {
 function check_(q) {
   q = word_(q, 60);
   if (!q) throw new Error('장소 이름이 비어 있어요.');
-  return cached_('chk|' + q, function () { return placesSearch_(q, 1)[0] || null; });
+  return cached_('chk2|' + q, function () { return placesSearch_(q, 1)[0] || null; });
 }
 
 function placesSearch_(query, size) {
@@ -539,11 +543,35 @@ function placesSearch_(query, size) {
       openNow: p.currentOpeningHours ? !!p.currentOpeningHours.openNow : null,
       hours: (p.regularOpeningHours && p.regularOpeningHours.weekdayDescriptions) || [],
       mapsUri: p.googleMapsUri || '',
+      summary: (p.editorialSummary && p.editorialSummary.text) || '',
+      area: area_(p.addressComponents || []),
     };
   });
 }
 
-/** 한국어 블로그에서 '"장소 이름" 지역'이 몇 건 나오는지 (본문은 가져오지 않음, 전체 건수만). */
+/** 주소 조각에서 '현 · 시 · 구' 정도만 (어느 동네인지 대충 알 수 있게). */
+function area_(comps) {
+  var pick = function (t) {
+    for (var i = 0; i < comps.length; i++) if ((comps[i].types || []).indexOf(t) >= 0) return comps[i].longText || '';
+    return '';
+  };
+  var out = [];
+  [pick('administrative_area_level_1'), pick('locality') || pick('administrative_area_level_2'), pick('sublocality_level_1')].forEach(function (x) {
+    if (x && out.indexOf(x) < 0) out.push(x);
+  });
+  return out.join(' · ');
+}
+
+/** 네이버 블로그 글 한 토막(태그·특수문자 정리, 90자). */
+function snippet_(item) {
+  if (!item) return '';
+  var t = String(item.description || '').replace(/<[^>]*>/g, '')
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ').trim();
+  return t.length > 90 ? t.slice(0, 90) + '…' : t;
+}
+
+/** 한국어 블로그에서 '"장소 이름" 지역'이 몇 건 나오는지 + 맨 위 글 한 토막. 결과: [{n, s}|null] */
 function blogCounts_(names, region) {
   var api = naverApi_();
   if (!api) return names.map(function () { return null; });
@@ -553,7 +581,7 @@ function blogCounts_(names, region) {
   names.forEach(function (n, i) {
     var short = String(n).replace(/\(.*?\)|（.*?）/g, '').replace(/\s*[\/|·].*$/, '').replace(/\s+\S*점$/, '').trim();
     var hit = cache.get(hash_('blog|' + short + '|' + region));
-    if (hit !== null) out[i] = Number(hit);
+    if (hit !== null && hit.charAt(0) === '{') out[i] = JSON.parse(hit);
     else if (short) todo.push({ i: i, short: short });
   });
   if (!todo.length) return out;
@@ -567,9 +595,10 @@ function blogCounts_(names, region) {
   });
   UrlFetchApp.fetchAll(reqs).forEach(function (res, k) {
     if (res.getResponseCode() !== 200) { Logger.log('네이버 ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 200)); return; }
-    var total = Number(JSON.parse(res.getContentText()).total) || 0;
-    out[todo[k].i] = total;
-    cache.put(hash_('blog|' + todo[k].short + '|' + region), String(total), EXT_CACHE_SEC);
+    var j = JSON.parse(res.getContentText());
+    var v = { n: Number(j.total) || 0, s: snippet_(j.items && j.items[0]) };
+    out[todo[k].i] = v;
+    cache.put(hash_('blog|' + todo[k].short + '|' + region), JSON.stringify(v), EXT_CACHE_SEC);
   });
   return out;
 }

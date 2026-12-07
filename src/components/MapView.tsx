@@ -88,7 +88,7 @@ export default function MapView({
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       />
-      <Polyline positions={line} pathOptions={{ color: '#1B1640', weight: 4, dashArray: '2 10', lineCap: 'round' }} />
+      <Polyline positions={line} pathOptions={{ color: '#1B1640', weight: 4, dashArray: '2 10', lineCap: 'round', className: 'route-flow' }} />
       {pts.map(({ p, i }) => (
         <Marker
           key={p.id}

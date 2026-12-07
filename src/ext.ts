@@ -18,6 +18,12 @@ export interface ExtPlace {
   hours: string[]
   mapsUri: string
   blog?: number | null
+  /** 구글의 짧은 소개(있는 곳만) */
+  summary?: string
+  /** 현 · 시 · 구 */
+  area?: string
+  /** 네이버 블로그 맨 위 글 한 토막 */
+  blogSnippet?: string
 }
 
 const base = () => {
@@ -63,6 +69,11 @@ export const STATUS_KO: Record<string, string> = {
   CLOSED_PERMANENTLY: '폐업',
 }
 
+/** 한 줄 소개: 구글 소개 → 없으면 '종류 · 동네' */
+export function describe(p: ExtPlace) {
+  return p.summary || [p.typeKo, p.area].filter(Boolean).join(' · ')
+}
+
 export function extToPlace(p: ExtPlace, region: string): Place {
   return {
     id: newId(),
@@ -70,7 +81,7 @@ export function extToPlace(p: ExtPlace, region: string): Place {
     kind: extKind(p),
     name: p.name,
     localName: '',
-    memo: [p.typeKo, p.rating ? `★${p.rating} (${p.reviews.toLocaleString()})` : ''].filter(Boolean).join(' · '),
+    memo: [describe(p), p.rating ? `★${p.rating} (${p.reviews.toLocaleString()})` : ''].filter(Boolean).join(' · '),
     lat: p.lat,
     lng: p.lng,
     address: p.address,

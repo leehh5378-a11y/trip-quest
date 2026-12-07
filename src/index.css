@@ -1767,3 +1767,88 @@ a {
 .voucher > .btn {
   margin-top: 10px;
 }
+
+/* 인기 장소: 어떤 곳·어디 */
+.about {
+  margin: 8px 0 4px;
+}
+.about p {
+  margin: 0 0 4px;
+}
+.about-sum {
+  font-weight: 700;
+}
+.about-blog {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.about-where {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* 지도 애니메이션: 핀 떨어지기 · 고른 핀 맥박 · 흐르는 경로 */
+.pin.drop {
+  animation: pin-drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1) var(--d, 0ms) both;
+}
+@keyframes pin-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-36px) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pin.is-active.drop {
+  animation-name: pin-drop-active;
+}
+@keyframes pin-drop-active {
+  from {
+    opacity: 0;
+    transform: translateY(-36px) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+.pin {
+  position: relative;
+  transition: transform 200ms ease-out;
+}
+.pin.is-active::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 3px solid var(--coral);
+  animation: pin-pulse 1.6s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes pin-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+.route-flow {
+  animation: route-flow 1s linear infinite;
+}
+@keyframes route-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pin.drop,
+  .pin.is-active::after,
+  .route-flow {
+    animation: none;
+  }
+}

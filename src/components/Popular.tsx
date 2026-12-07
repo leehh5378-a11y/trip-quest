@@ -168,7 +168,7 @@ export default function Popular({
               {p.name} {closed && <span className="badge-closed">{closed}</span>}
             </h3>
             <ExtStats p={p} />
-            <p className="memo">{p.address.replace(/^일본\s*/, '')}</p>
+            <PlaceAbout p={p} />
             {p.hours.length > 0 && (
               <button className="link-btn" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
                 🕒 영업시간 {open === p.id ? '접기' : '보기'}
@@ -196,6 +196,18 @@ export default function Popular({
         </p>
       )}
     </>
+  )
+}
+
+/** 어떤 곳인지·어디인지 짧게 */
+export function PlaceAbout({ p }: { p: ExtPlace }) {
+  return (
+    <div className="about">
+      {p.summary ? <p className="about-sum">{p.summary}</p> : p.blogSnippet ? <p className="about-blog">📝 “{p.blogSnippet}”</p> : null}
+      <p className="about-where">
+        📍 {p.area || p.address.replace(/^일본\s*/, '')}
+      </p>
+    </div>
   )
 }
 

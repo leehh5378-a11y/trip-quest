@@ -15,6 +15,7 @@ export default function GoogleMap({
   const map = useRef<google.maps.Map | null>(null)
   const markers = useRef<google.maps.marker.AdvancedMarkerElement[]>([])
   const line = useRef<google.maps.Polyline | null>(null)
+  const shown = useRef('') // 지금 그려진 장소 묶음 (바뀔 때만 핀이 떨어지는 애니메이션)
   const pick = useRef(onPick)
   useEffect(() => {
     pick.current = onPick
@@ -39,9 +40,13 @@ export default function GoogleMap({
     const m = map.current
     if (!m) return
     markers.current.forEach((x) => (x.map = null))
-    markers.current = pts.map(({ p, i }) => {
+    const ids = pts.map(({ p }) => p.id).join(',')
+    const drop = ids !== shown.current
+    shown.current = ids
+    markers.current = pts.map(({ p, i }, n) => {
       const div = document.createElement('div')
-      div.className = `pin k-${p.kind}${i === active ? ' is-active' : ''}${p.done ? ' is-done' : ''}`
+      div.className = `pin k-${p.kind}${i === active ? ' is-active' : ''}${p.done ? ' is-done' : ''}${drop ? ' drop' : ''}`
+      if (drop) div.style.setProperty('--d', `${n * 90}ms`)
       div.textContent = p.done ? '✓' : String(i + 1)
       const mk = new google.maps.marker.AdvancedMarkerElement({
         map: m,
@@ -59,10 +64,26 @@ export default function GoogleMap({
       map: m,
       path: pts.map(({ p }) => ({ lat: p.lat!, lng: p.lng! })),
       strokeOpacity: 0,
-      icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: '#1B1640', strokeWeight: 4, scale: 2 }, offset: '0', repeat: '14px' }],
+      icons: routeIcons(0),
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
+
+  // 경로 점선이 다음 장소 쪽으로 흐르고, 화살표가 길을 따라 움직인다
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let raf = 0
+    let last = 0
+    const t0 = performance.now()
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick)
+      if (now - last < 50 || document.hidden) return // 20fps면 충분 (배터리)
+      last = now
+      line.current?.set('icons', routeIcons((now - t0) / 1000))
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [])
 
   // 일정이 바뀌면 전체가 보이게
   const fitKey = JSON.stringify(pts.map(({ p }) => [p.lat, p.lng]))
@@ -89,9 +110,7 @@ export default function GoogleMap({
   useEffect(() => {
     const m = map.current
     if (!m || !cur) return
-    const b = m.getBounds()
-    const pos = { lat: cur.lat!, lng: cur.lng! }
-    if (b && !b.contains(pos)) m.panTo(pos)
+    m.panTo({ lat: cur.lat!, lng: cur.lng! }) // 부드럽게 옮겨 가기
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur?.id])
 
@@ -104,4 +123,19 @@ export default function GoogleMap({
   )
 
   return <div ref={el} className="map gmap" />
+}
+
+/** 흐르는 점선 + 길 따라 움직이는 화살표. sec = 시작부터 지난 초 */
+function routeIcons(sec: number): google.maps.IconSequence[] {
+  return [
+    {
+      icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, strokeColor: '#1B1640', strokeWeight: 4, scale: 2 },
+      offset: `${(sec * 14) % 14}px`,
+      repeat: '14px',
+    },
+    {
+      icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 4, strokeColor: '#1B1640', strokeWeight: 2, fillColor: '#FF6B4A', fillOpacity: 1 },
+      offset: `${((sec / 6) % 1) * 100}%`,
+    },
+  ]
 }
