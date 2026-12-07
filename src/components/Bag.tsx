@@ -656,7 +656,7 @@ const vDate = (v: Voucher) => {
   return `${d.getMonth() + 1}.${d.getDate()} (${WD[d.getDay()]})${v.time ? ` ${v.time}` : ''}`
 }
 function Vouchers({ store, trip }: { store: TripStore; trip: Trip }) {
-  const today = toDateStr(new Date())
+  const [today] = useState(() => toDateStr(new Date()))
   const list = useMemo(() => voucherOrder(trip.vouchers ?? [], today), [trip.vouchers, today])
   const [edit, setEdit] = useState<Voucher | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
