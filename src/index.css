@@ -5206,3 +5206,157 @@ html.kb-open .d2-bottom {
   color: var(--vermilion-dark);
   font-weight: 800;
 }
+
+/* 12 · 준비물(시안 L) */
+.ck-head {
+  display: grid;
+  gap: 8px;
+  margin: 12px 16px 0;
+}
+.ck-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ck-title h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.ck-prog {
+  display: flex;
+  justify-content: space-between;
+}
+.ck-bar i {
+  background: var(--teal);
+}
+.ck-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  border-bottom: 1.5px solid var(--line-soft);
+}
+.ck-switch input {
+  appearance: none;
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--line);
+  cursor: pointer;
+  transition: background var(--t-press);
+}
+.ck-switch input::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--t-press);
+}
+.ck-switch input:checked {
+  background: var(--teal);
+}
+.ck-switch input:checked::after {
+  transform: translateX(22px);
+}
+.ck-switch input:focus-visible {
+  outline: 3px solid var(--vermilion-soft);
+}
+.ck-msg {
+  margin: 6px 16px 0;
+}
+.ck-alldone {
+  margin: 10px 16px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #e3eee9;
+  color: var(--teal);
+  font-weight: 700;
+}
+.ck-group {
+  margin: 12px 12px 0;
+}
+.ck-group h3 {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--paper-2);
+  font-size: 17px;
+}
+.ck-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ck-list li {
+  border-bottom: 1px solid var(--line-soft);
+}
+.ck-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+.ck-row input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.ck-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper-3);
+  color: #fff;
+  font-weight: 900;
+}
+.ck-row input:checked + .ck-box {
+  border-color: var(--teal);
+  background: var(--teal);
+}
+.ck-row input:focus-visible + .ck-box {
+  outline: 3px solid var(--vermilion-soft);
+}
+.is-done .ck-text {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+.ck-edit {
+  display: grid;
+  grid-template-columns: 1fr auto 40px;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 4px;
+}
+.ck-edit input,
+.ck-edit select,
+.ck-add input {
+  min-height: 42px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: var(--r-btn);
+  background: var(--paper-3);
+}
+.ck-edit select {
+  max-width: 110px;
+}
+.ck-add {
+  display: grid;
+  gap: 8px;
+}
+.ck-add h3 {
+  margin: 0;
+}

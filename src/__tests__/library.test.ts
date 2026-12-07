@@ -9,7 +9,7 @@ import { candToPlace, compareCands, replacePlace, skipPlace } from '../recs/repl
 import type { Cand } from '../recs/engine'
 import { designOf, stampBook, toggleStamp } from '../stamps'
 import { earned, newBadges, stats } from '../game'
-import { budgetOf, checkMoneyInput, settle } from '../bag'
+import { budgetOf, checkMoneyInput, CHECK_TEMPLATE, settle, templateItems } from '../bag'
 import type { Place, Trip } from '../types'
 
 const DEP = 'AKfycbTEST_deploy_id_0123456789'
@@ -377,5 +377,21 @@ describe('11 경비·동행 정산', () => {
     expect(r.moves.reduce((a, m) => a + m.amount, 0)).toBe(r.rows.filter((x) => x.diff > 0).reduce((a, x) => a + x.diff, 0))
     const one = settle(trip([ex('a', 1000, { payer: '나' })]))
     expect(one.moves).toHaveLength(0)
+  })
+})
+
+describe('12 준비물', () => {
+  it('기본 목록은 반복해 넣어도 중복 없음, 사용자 항목은 그대로', () => {
+    const mine = [{ id: 'u', group: '내 묶음', text: '선크림', done: true }]
+    const first = [...mine, ...templateItems(mine)]
+    const n = Object.values(CHECK_TEMPLATE).flat().length
+    expect(first).toHaveLength(n + 1)
+    expect(templateItems(first)).toHaveLength(0)
+    expect(first[0]).toEqual(mine[0])
+  })
+  it('7개 중 3개 완료면 약 43%, 남은 것 4개', () => {
+    const l = Array.from({ length: 7 }, (_, i) => ({ id: String(i), group: 'g', text: String(i), done: i < 3 }))
+    expect(Math.round((l.filter((x) => x.done).length / l.length) * 100)).toBe(43)
+    expect(l.filter((x) => !x.done)).toHaveLength(4)
   })
 })

@@ -470,78 +470,180 @@ function ExpenseForm({
 // ───────────────────────── 준비물 ─────────────────────────
 const GROUPS = ['서류·돈', '전자기기', '생활', '출발 전', '기타']
 
+const ONLY_LEFT = 'tq.checkLeft'
+
+/** 준비물(시안 L): 진행률, 남은 것만 보기, 그룹별 체크, 목록 편집, 준비물 추가 */
 function Checklist({ store, trip }: { store: TripStore; trip: Trip }) {
   const items = useMemo(() => trip.checklist ?? [], [trip.checklist])
-  const groups = [...new Set(items.map((x) => x.group || '기타'))]
   const done = items.filter((x) => x.done).length
+  const pct = items.length ? Math.round((done / items.length) * 100) : 0
+  const [onlyLeft, setOnlyLeft] = useState(() => sessionStorage.getItem(ONLY_LEFT) === '1')
+  const [editing, setEditing] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
-  const [group, setGroup] = useState('기타')
+  const [group, setGroup] = useState(GROUPS[0])
+  const [newGroup, setNewGroup] = useState('')
+  const [msg, setMsg] = useState('')
   const missing = templateItems(items).length
+  const shown = onlyLeft ? items.filter((x) => !x.done) : items
+  const groups = [...new Set(shown.map((x) => x.group || '기타'))]
+  const allGroups = [...new Set([...GROUPS.slice(0, 4), ...items.map((x) => x.group || '기타'), '기타'])]
 
   const patch = (fn: (l: CheckItem[]) => CheckItem[], undoable = true) => store.update((t) => ({ ...t, checklist: fn(t.checklist ?? []) }), { undoable })
+  const toggleLeft = () => {
+    sessionStorage.setItem(ONLY_LEFT, onlyLeft ? '0' : '1')
+    setOnlyLeft(!onlyLeft)
+  }
   const add = () => {
     const v = text.trim()
-    if (!v) return
-    patch((l) => [...l, { id: newId(), group: group.trim() || '기타', text: v, done: false }])
+    if (!v) return setMsg('준비물 이름을 적어 주세요.')
+    const g = newGroup.trim() || group
+    if (items.some((x) => x.text === v && (x.group || '기타') === g)) return setMsg('이미 있는 준비물이에요.')
+    patch((l) => [...l, { id: newId(), group: g, text: v, done: false }])
     setText('')
+    setMsg('')
+  }
+  const rename = (x: CheckItem, v: string) => {
+    const t = v.trim()
+    if (!t) return setMsg('빈 이름은 저장하지 않았어요.')
+    if (t !== x.text) patch((l) => l.map((y) => (y.id === x.id ? { ...y, text: t } : y)))
+    setMsg('')
   }
 
   return (
     <>
-      <section className="card panel">
-        <div className="check-head">
-          <b>준비 완료</b>
-          <span className="num">
-            {done} / {items.length}
-          </span>
+      <section className="ck-head">
+        <div className="ck-title">
+          <h2>준비물 체크리스트</h2>
+          {items.length > 0 && (
+            <button className="link-btn" onClick={() => (setEditing(!editing), setMsg(''))} aria-pressed={editing}>
+              {editing ? '편집 완료' : '목록 편집'}
+            </button>
+          )}
         </div>
-        <div className="bar">
-          <i style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }} />
-        </div>
-        {missing > 0 && (
-          <button className="btn btn-gold wide-in" onClick={() => patch((l) => [...l, ...templateItems(l)])}>
-            🧳 일본 여행 기본 준비물 {missing}개 넣기
-          </button>
+        {items.length > 0 && (
+          <>
+            <div className="ck-prog num">
+              <span>
+                {done} / {items.length} 준비 완료
+              </span>
+              <span>{pct}%</span>
+            </div>
+            <div className="bar ck-bar">
+              <i style={{ width: `${pct}%` }} />
+            </div>
+            <label className="ck-switch">
+              <span>남은 것만 보기</span>
+              <input type="checkbox" role="switch" checked={onlyLeft} onChange={toggleLeft} />
+            </label>
+          </>
         )}
       </section>
+      {msg && (
+        <p className="hint err ck-msg" role="status">
+          {msg}
+        </p>
+      )}
+
+      {!items.length && (
+        <div className="card panel empty">
+          <p>아직 준비물이 없어요.</p>
+          <button className="btn btn-gold wide-in" onClick={() => patch((l) => [...l, ...templateItems(l)])}>
+            🧳 일본 여행 기본 목록 넣기
+          </button>
+          <p className="hint-sm">또는 아래 ‘+ 준비물 추가’로 하나씩 적어도 돼요.</p>
+        </div>
+      )}
+      {items.length > 0 && done === items.length && !onlyLeft && <p className="ck-alldone">✓ 모두 챙겼어요! 즐거운 여행 되세요.</p>}
+      {items.length > 0 && onlyLeft && !shown.length && (
+        <p className="note">남은 준비물이 없어요. 모두 챙겼어요! ‘남은 것만 보기’를 끄면 전체 목록이 보여요.</p>
+      )}
 
       {groups.map((g) => (
-        <section className="card panel" key={g}>
-          <h2>{g}</h2>
-          <ul className="checks">
-            {items
+        <section className="ck-group" key={g}>
+          <h3>{g}</h3>
+          <ul className="ck-list">
+            {shown
               .filter((x) => (x.group || '기타') === g)
               .map((x) => (
                 <li key={x.id} className={x.done ? 'is-done' : ''}>
-                  <label>
-                    <input type="checkbox" checked={x.done} onChange={() => patch((l) => l.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)), false)} />
-                    <span>{x.text}</span>
-                  </label>
-                  <button className="icon-x" aria-label={`${x.text} 지우기`} onClick={() => patch((l) => l.filter((y) => y.id !== x.id))}>
-                    ×
-                  </button>
+                  {editing ? (
+                    <div className="ck-edit">
+                      <input
+                        defaultValue={x.text}
+                        aria-label={`${x.text} 이름`}
+                        maxLength={100}
+                        onBlur={(e) => {
+                          if (!e.target.value.trim()) e.target.value = x.text
+                          rename(x, e.target.value)
+                        }}
+                        onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && (e.target as HTMLInputElement).blur()}
+                      />
+                      <select aria-label={`${x.text} 묶음`} value={x.group || '기타'} onChange={(e) => patch((l) => l.map((y) => (y.id === x.id ? { ...y, group: e.target.value } : y)))}>
+                        {allGroups.map((gg) => (
+                          <option key={gg}>{gg}</option>
+                        ))}
+                      </select>
+                      <button className="icon-x" aria-label={`${x.text} 지우기`} onClick={() => patch((l) => l.filter((y) => y.id !== x.id))}>
+                        ×
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="ck-row">
+                      <input type="checkbox" checked={!!x.done} onChange={() => patch((l) => l.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)), false)} />
+                      <span className="ck-box" aria-hidden>
+                        {x.done ? '✓' : ''}
+                      </span>
+                      <span className="ck-text">{x.text}</span>
+                    </label>
+                  )}
                 </li>
               ))}
           </ul>
         </section>
       ))}
 
-      <section className="card panel">
-        <h2>더하기</h2>
-        <div className="add-row">
-          <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && add()} placeholder="예: 선크림" maxLength={100} aria-label="준비물" />
-          <button className="btn btn-coral" onClick={add} disabled={!text.trim()}>
-            +
-          </button>
-        </div>
-        <div className="kinds">
-          {[...new Set([...groups, ...GROUPS])].map((g) => (
-            <button key={g} className={`chip${group === g ? ' is-on' : ''}`} onClick={() => setGroup(g)}>
-              {g}
+      {editing && missing > 0 && (
+        <button className="btn btn-paper2 wide-in" onClick={() => patch((l) => [...l, ...templateItems(l)])}>
+          기본 목록에서 빠진 {missing}개 넣기(이미 있는 건 그대로)
+        </button>
+      )}
+      {editing && <p className="hint-sm center">지운 항목은 위 ↶ 로 되돌릴 수 있어요.</p>}
+
+      {adding ? (
+        <section className="card panel ck-add">
+          <h3>준비물 추가</h3>
+          <input
+            value={text}
+            autoFocus
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && add()}
+            placeholder="예: 선크림"
+            maxLength={100}
+            aria-label="준비물 이름"
+          />
+          <div className="kinds" role="radiogroup" aria-label="묶음">
+            {allGroups.map((g) => (
+              <button key={g} role="radio" aria-checked={!newGroup && group === g} className={`chip${!newGroup && group === g ? ' is-on' : ''}`} onClick={() => (setGroup(g), setNewGroup(''))}>
+                {g}
+              </button>
+            ))}
+          </div>
+          <input value={newGroup} onChange={(e) => setNewGroup(e.target.value)} placeholder="새 묶음 이름(선택)" maxLength={20} aria-label="새 묶음 이름" />
+          <div className="links">
+            <button className="btn btn-coral" onClick={add} disabled={!text.trim()}>
+              추가
             </button>
-          ))}
-        </div>
-      </section>
+            <button className="btn btn-paper2" onClick={() => (setAdding(false), setText(''), setMsg(''))}>
+              닫기
+            </button>
+          </div>
+        </section>
+      ) : (
+        <button className="btn btn-coral btn-big wide-in" onClick={() => setAdding(true)}>
+          + 준비물 추가
+        </button>
+      )}
     </>
   )
 }
