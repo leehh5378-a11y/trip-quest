@@ -8,7 +8,7 @@ import Photo from './Photo'
 import SaveBadge from './SaveBadge'
 
 /** 도장 책: 레벨, 배지, 날짜별 도장, 여행 결과 카드 */
-export default function Book({ store, trip, onBack, onOpen }: { store: TripStore; trip: Trip; onBack: () => void; onOpen: (day: number, quest: number) => void }) {
+export default function Book({ store, trip, onBack, onOpen }: { store: TripStore; trip: Trip; onBack?: () => void; onOpen: (day: number, quest: number) => void }) {
   const s = useMemo(() => stats(trip), [trip])
   const lv = level(s)
   const got = new Set(earned(s).map((b) => b.id))
@@ -50,11 +50,13 @@ export default function Book({ store, trip, onBack, onOpen }: { store: TripStore
   return (
     <main className="book screen">
       <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="돌아가기">
-          ←
-        </button>
+        {onBack && (
+          <button className="icon-btn" onClick={onBack} aria-label="돌아가기">
+            ←
+          </button>
+        )}
         <div className="topbar-title">
-          <b>📒 도장 책</b>
+          <b>나의 도장책</b>
         </div>
         <SaveBadge store={store} />
       </header>

@@ -17,14 +17,14 @@ export default defineConfig({
         short_name: '여행퀘스트',
         description: '일본 여행 일정을 게임 스테이지처럼',
         lang: 'ko',
-        theme_color: '#1B1640',
-        background_color: '#1B1640',
+        theme_color: '#FBF5EB',
+        background_color: '#FBF5EB',
         display: 'standalone',
         start_url: '.',
         icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg}'],
+        globPatterns: ['**/*.{js,css,html,svg,webp}'],
         runtimeCaching: [
           {
             // 지도 타일: 한 번 본 곳은 오프라인에서도 보이게

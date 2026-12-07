@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { money, people, rateOf, settle, templateItems, toKRW, won } from '../bag'
+import { useBackLayer } from '../nav'
 import { NO_DAY, dayIdAt } from '../normalize'
 import { compressImage, rememberPhoto, usePhoto } from '../photos'
 import type { TripStore } from '../store'
@@ -7,19 +8,15 @@ import { EXP_CATS, newId, VOUCHER_KINDS, type CheckItem, type Currency, type Exp
 import { shortDate, toDateStr } from '../util'
 import SaveBadge from './SaveBadge'
 
-type Tab = 'money' | 'check' | 'voucher'
+export type BagTab = 'money' | 'check' | 'voucher'
 
 /** 🎒 여행 가방: 경비 · 준비물 · 예약 바우처 */
-export default function Bag({ store, trip, onBack }: { store: TripStore; trip: Trip; onBack: () => void }) {
-  const [tab, setTab] = useState<Tab>('money')
+export default function Bag({ store, trip, tab, onTab: setTab }: { store: TripStore; trip: Trip; tab: BagTab; onTab: (t: BagTab) => void }) {
   return (
     <main className="bag screen">
       <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="돌아가기">
-          ←
-        </button>
         <div className="topbar-title">
-          <b>🎒 여행 가방</b>
+          <b>여행 가방</b>
         </div>
         <button className="btn btn-sm btn-paper2" onClick={store.undo} disabled={!store.canUndo}>
           ↶
@@ -29,9 +26,9 @@ export default function Bag({ store, trip, onBack }: { store: TripStore; trip: T
       <nav className="seg" role="tablist">
         {(
           [
-            ['money', '💰 경비'],
-            ['check', '✅ 준비물'],
-            ['voucher', '🎫 바우처'],
+            ['money', '경비'],
+            ['check', '준비물'],
+            ['voucher', '바우처'],
           ] as const
         ).map(([id, ko]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}>
@@ -59,6 +56,7 @@ function Money({ store, trip }: { store: TripStore; trip: Trip }) {
   const days = [-1, ...trip.days.map((_, i) => i), NO_DAY].filter((d) => list.some((e) => e.day === d))
   const { balances, moves } = settle(trip)
   const [edit, setEdit] = useState<Expense | null>(null)
+  useBackLayer(!!edit, () => setEdit(null))
 
   const today = toDateStr(new Date())
   const ti = trip.days.findIndex((d) => d.date === today)
@@ -415,6 +413,7 @@ function Checklist({ store, trip }: { store: TripStore; trip: Trip }) {
 function Vouchers({ store, trip }: { store: TripStore; trip: Trip }) {
   const list = useMemo(() => [...(trip.vouchers ?? [])].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')), [trip.vouchers])
   const [edit, setEdit] = useState<Voucher | null>(null)
+  useBackLayer(!!edit, () => setEdit(null))
   const [copied, setCopied] = useState('')
   const save = (v: Voucher) => {
     store.update((t) => {

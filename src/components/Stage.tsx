@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useBackLayer } from '../nav'
 import type { TripStore } from '../store'
 import { kindInfo, type Trip } from '../types'
 import { mapLink, routeLink, shortDate } from '../util'
@@ -24,7 +25,8 @@ export default function Stage({
   quest: number
   setDay: (i: number) => void
   setQuest: (i: number) => void
-  onBack: () => void
+  /** 없으면(탭 맨 위) 뒤로 버튼을 숨긴다 */
+  onBack?: () => void
   onEdit: (placeId?: string) => void
   onBook: () => void
 }) {
@@ -35,6 +37,8 @@ export default function Stage({
   const [cleared, setCleared] = useState(false)
   const [badges, setBadges] = useState<Badge[]>([])
   const stripRef = useRef<HTMLDivElement>(null)
+  useBackLayer(cleared, () => setCleared(false))
+  useBackLayer(badges.length > 0 && !cleared, () => setBadges([]))
 
   useEffect(() => {
     stripRef.current?.querySelector('.is-active')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
@@ -67,16 +71,18 @@ export default function Stage({
   return (
     <main className="stage screen">
       <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="표지로">
+        {onBack && (
+          <button className="icon-btn" onClick={onBack} aria-label="뒤로">
           ←
-        </button>
+          </button>
+        )}
         <div className="topbar-title">
           <b>{trip.title}</b>
         </div>
         <SaveBadge store={store} />
       </header>
 
-      <nav className="tabs" aria-label="스테이지">
+      <nav className="tabs" aria-label="날짜">
         {trip.days.map((x, i) => {
           const all = x.places.length > 0 && x.places.every((y) => y.done)
           return (
@@ -89,9 +95,9 @@ export default function Stage({
               }}
               aria-current={i === day}
             >
-              <small>STAGE {i + 1}</small>
+              <small>{i + 1}일차</small>
               <span>{shortDate(x.date) || x.title}</span>
-              {all && <em aria-label="클리어">★</em>}
+              {all && <em aria-label="모두 방문">★</em>}
             </button>
           )
         })}
@@ -101,14 +107,14 @@ export default function Stage({
         <div className="stage-head">
           <h2>{d.title || `${day + 1}일차`}</h2>
           <span className="num">
-            {doneCount}/{places.length} 클리어
+            {doneCount}/{places.length} 방문
           </span>
         </div>
       )}
 
       <MapView places={places} active={quest} onPick={setQuest} />
 
-      <div className="strip" ref={stripRef} role="tablist" aria-label="퀘스트">
+      <div className="strip" ref={stripRef} role="tablist" aria-label="장소">
         {places.map((x, i) => (
           <button
             key={x.id}
@@ -130,7 +136,7 @@ export default function Stage({
               {k.icon} {k.ko}
             </span>
             <span className="quest-no">
-              QUEST {quest + 1}
+              {quest + 1}번째 장소
               {p.time && <> · {p.time}</>}
             </span>
           </div>
@@ -174,7 +180,7 @@ export default function Stage({
         </article>
       ) : (
         <div className="card empty">
-          <p>이 스테이지에 퀘스트가 없어요.</p>
+          <p>이 날에는 아직 장소가 없어요.</p>
           <button className="btn btn-coral" onClick={() => onEdit()}>
             장소 추가하러 가기
           </button>
@@ -183,17 +189,17 @@ export default function Stage({
 
       {p && (
         <footer className="bottombar">
-          <button className="btn btn-ink" disabled={quest === 0} onClick={() => setQuest(quest - 1)} aria-label="이전 퀘스트">
+          <button className="btn btn-ink" disabled={quest === 0} onClick={() => setQuest(quest - 1)} aria-label="이전 장소">
             ◀
           </button>
-          <button className={`btn btn-big ${p.done ? 'btn-mint' : 'btn-gold'}`} onClick={toggleDone}>
+          <button className={`btn btn-big ${p.done ? 'btn-mint' : 'btn-coral'}`} onClick={toggleDone}>
             {p.done ? '✓ 도장 받음' : '도장 찍기'}
           </button>
           <button
             className="btn btn-ink"
             disabled={quest >= places.length - 1}
             onClick={() => setQuest(quest + 1)}
-            aria-label="다음 퀘스트"
+            aria-label="다음 장소"
           >
             ▶
           </button>
@@ -201,11 +207,11 @@ export default function Stage({
       )}
 
       {cleared && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-label="스테이지 클리어" onClick={() => setCleared(false)}>
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="하루 일정 완료" onClick={() => setCleared(false)}>
           <div className="clear-card">
-            <p className="clear-small">STAGE {day + 1}</p>
-            <p className="clear-big">CLEAR!</p>
-            <p>{d?.title} 퀘스트를 모두 끝냈어요.</p>
+            <p className="clear-small">{day + 1}일차</p>
+            <p className="clear-big">오늘 일정 완료</p>
+            <p>{d?.title} 장소를 모두 들렀어요.</p>
             {day < trip.days.length - 1 ? (
               <button
                 className="btn btn-coral btn-big"

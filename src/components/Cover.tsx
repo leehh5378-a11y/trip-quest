@@ -5,6 +5,7 @@ import type { Trip } from '../types'
 import { dateRange, progress } from '../util'
 import { earned, level, stats } from '../game'
 import { placeKo } from '../libText'
+import CityArt from './CityArt'
 import LibrarySheet from './LibrarySheet'
 import Photo from './Photo'
 import SaveBadge from './SaveBadge'
@@ -17,7 +18,6 @@ export default function Cover({
   onEdit,
   onRecs,
   onBook,
-  onBag,
 }: {
   store: TripStore
   trip: Trip
@@ -26,7 +26,6 @@ export default function Cover({
   onEdit: () => void
   onRecs: () => void
   onBook: () => void
-  onBag: () => void
 }) {
   const pr = progress(trip)
   const st = stats(trip)
@@ -38,85 +37,69 @@ export default function Cover({
   const newTrip = () => (lib.drafts.length ? setSheet('new') : lib.startDraft())
   return (
     <main className="cover screen">
-      <div className="cover-art" aria-hidden>
+      <header className="pagehead cover-head">
+        <div>
+          <h1>여행 퀘스트</h1>
+          <p className="pagehead-sub">여행하며 도장을 모아 나만의 도장책을 완성해요.</p>
+        </div>
+        <SaveBadge store={store} />
+      </header>
+
+      <div className="cover-art">
         {trip.cover.image ? (
           <Photo backend={store.backend} photoRef={trip.cover.image} className="cover-photo" />
         ) : (
-          <div className="scene">
-            <span className="moon" />
-            <span className="star s1" />
-            <span className="star s2" />
-            <span className="star s3" />
-            <span className="hill h1" />
-            <span className="hill h2" />
-            <span className="torii" />
-          </div>
+          <CityArt regionId={trip.regionId} variant="cover" />
         )}
       </div>
 
-      <div className="cover-top">
-        <SaveBadge store={store} />
-      </div>
-
-      <section className="cover-body">
-        {trip.region && <span className="chip chip-gold">📍 {trip.region}</span>}
-        <h1>{trip.title || '새 여행'}</h1>
+      <section className="ticket cover-ticket">
+        <h2>{trip.title || '새 여행'}</h2>
+        <p className="meta num">{[dateRange(trip), trip.travelers].filter(Boolean).join(' · ')}</p>
+        {trip.tagline && <p className="tagline">{trip.tagline}</p>}
         <p className="lib-line">
-          <span className="chip chip-sm">{store.meta.kind === 'shared' ? '🔗' : '📱'} {placeKo(store.meta)}</span>
+          <span className="chip chip-sm">{placeKo(store.meta)}</span>
           {many && (
             <button className="link-btn" onClick={() => setSheet('switch')}>
               여행 바꾸기 ›
             </button>
           )}
         </p>
-        {trip.tagline && <p className="tagline">{trip.tagline}</p>}
-        <p className="meta">
-          {[dateRange(trip), trip.travelers].filter(Boolean).join(' · ')}
-        </p>
-
-        <div className="xp" aria-label={`도장 ${pr.done}/${pr.total}`}>
+        <div className="xp" aria-label={`모은 도장 ${pr.done}/${pr.total}`}>
           <div className="xp-row">
-            <b>도장</b>
-            <span className="num">
-              {pr.done} / {pr.total}
-            </span>
+            <span>모은 도장</span>
+            <b className="num">
+              <em>{pr.done}</em> / {pr.total}
+            </b>
           </div>
           <div className="bar">
             <i style={{ width: `${pr.pct}%` }} />
           </div>
           <button className="lv-line" onClick={onBook}>
-            <span className="num">LV.{lv.lv}</span> {lv.name} · 배지 {nb}개 <span aria-hidden>📒 ›</span>
+            <span className="num">LV.{lv.lv}</span> {lv.name} · 배지 {nb}개 <span aria-hidden>›</span>
           </button>
         </div>
-
-        {trip.isSample && (
-          <p className="hint">예시 일정이에요. [추천 일정]으로 새로 짜거나 [일정 편집]에서 내 여행으로 바꿔 보세요.</p>
-        )}
-
-        <div className="cover-actions">
-          <button className="btn btn-coral btn-big" onClick={onPlay}>
-            {started ? '모험 이어 가기' : '모험 시작'} ▶
-          </button>
-          <div className="row-2btn">
-            <button className="btn btn-gold" onClick={onRecs}>
-              🎯 추천 일정
-            </button>
-            <button className="btn btn-paper" onClick={onEdit}>
-              ✎ 일정 편집
-            </button>
-          </div>
-          <button className="btn btn-paper2" onClick={onBook}>
-            📒 도장 책 · 배지 · 결과 카드
-          </button>
-          <button className="btn btn-paper2" onClick={onBag}>
-            🎒 여행 가방 (경비·준비물·바우처)
-          </button>
-          <button className="btn btn-paper2" onClick={newTrip}>
-            ＋ 새 일정 만들기{lib.drafts.length ? ` · 초안 ${lib.drafts.length}개` : ''}
-          </button>
-        </div>
-        {trip.cover.image && trip.cover.credit && <p className="credit">표지 사진 {trip.cover.credit}</p>}
       </section>
+
+      {trip.isSample && <p className="hint">예시 일정이에요. [추천 일정]으로 새로 짜거나 [일정 편집]에서 내 여행으로 바꿔 보세요.</p>}
+
+      <div className="cover-actions">
+        <button className="btn btn-coral btn-big" onClick={onPlay}>
+          {started ? '내 일정 이어 보기' : '내 일정 열기'}
+        </button>
+        <div className="row-2btn">
+          <button className="btn btn-line" onClick={onRecs}>
+            추천 일정
+          </button>
+          <button className="btn btn-line" onClick={onEdit}>
+            일정 편집
+          </button>
+        </div>
+        <button className="btn btn-line" onClick={newTrip}>
+          새 일정 만들기{lib.drafts.length ? ` · 초안 ${lib.drafts.length}개` : ''}
+        </button>
+      </div>
+      {trip.cover.image && trip.cover.credit && <p className="credit">표지 사진 {trip.cover.credit}</p>}
       {sheet && <LibrarySheet lib={lib} currentId={store.meta.id} mode={sheet} onClose={() => setSheet(null)} />}
     </main>
   )

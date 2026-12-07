@@ -1,47 +1,99 @@
-import { useEffect, useState } from 'react'
-import Bag from './components/Bag'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import Bag, { type BagTab } from './components/Bag'
 import Book from './components/Book'
 import Cover from './components/Cover'
 import DraftFlow from './components/DraftFlow'
 import Editor from './components/Editor'
+import EntryGuide from './components/EntryGuide'
 import Recs from './components/Recs'
 import Stage from './components/Stage'
+import TabBar, { type TabId } from './components/TabBar'
 import type { TripMeta } from './library'
+import { useBackLayer } from './nav'
 import { useTrip } from './store'
 import { useLibrary, type LibraryStore } from './useLibrary'
 import { todayIndex } from './util'
 
-type Screen =
-  | { name: 'cover' }
-  | { name: 'play' }
-  | { name: 'edit'; focus?: string }
-  | { name: 'recs'; day?: number; from: 'cover' | 'edit' }
-  | { name: 'book'; from: 'cover' | 'play' }
-  | { name: 'bag' }
+const TAB_KEY = 'tq.tab'
+const readTab = (): TabId => {
+  const t = sessionStorage.getItem(TAB_KEY)
+  return t === 'plan' || t === 'book' || t === 'bag' ? t : 'trip'
+}
 
 /**
- * 앱 껍데기: 지금 여는 것이 초안이면 새 일정 만들기, 여행이면 그 여행 화면.
- * key 로 여행·초안마다 새로 만들어서 되돌리기·저장 대기·화면 상태가 섞이지 않게 한다.
+ * 앱 껍데기: 하단 탭 네 개(여행·일정·도장책·가방)를 한 번만 그린다.
+ * 지금 여는 것이 초안이면 여행 탭은 새 일정 만들기, 나머지 탭은 진입 안내.
+ * 여행·초안마다 key 로 새로 만들어서 되돌리기·저장 대기·화면 상태가 다른 여행과 섞이지 않게 한다.
  */
 export default function App() {
   const lib = useLibrary()
+  const [tab, setTabState] = useState<TabId>(readTab)
+  const setTab = useCallback((t: TabId) => {
+    sessionStorage.setItem(TAB_KEY, t)
+    setTabState(t)
+  }, [])
+
   const a = lib.lib.active
-  if (a?.kind === 'draft') {
-    const d = lib.lib.drafts.find((x) => x.id === a.id)
-    if (d) return <DraftFlow key={d.id} draft={d} lib={lib} />
-  }
+  const draft = a?.kind === 'draft' ? lib.lib.drafts.find((x) => x.id === a.id) : undefined
   const meta = lib.lib.trips.find((t) => t.id === a?.id) ?? lib.lib.trips[0]
-  return <TripApp key={meta.id} meta={meta} lib={lib} />
+
+  // 초안을 새로 열면 여행 탭으로
+  useEffect(() => {
+    if (draft) setTab('trip')
+  }, [draft?.id, setTab]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <>
+      {draft ? (
+        <ScrollKeeper key={`${draft.id}:${tab}`} id={`${draft.id}:${tab}`}>
+          {tab === 'trip' ? <DraftFlow key={draft.id} draft={draft} lib={lib} /> : <EntryGuide tab={tab} lib={lib} draft={draft} onTrip={() => setTab('trip')} />}
+        </ScrollKeeper>
+      ) : (
+        <TripApp key={meta.id} meta={meta} lib={lib} tab={tab} setTab={setTab} />
+      )}
+      <TabBar tab={tab} onTab={setTab} />
+    </>
+  )
 }
 
-function TripApp({ meta, lib }: { meta: TripMeta; lib: LibraryStore }) {
+/**
+ * 탭·화면마다 스크롤 위치를 기억했다가 돌아오면 그 자리로.
+ * 스크롤 이벤트는 백그라운드·절전 상태에서 늦거나 빠질 수 있어서,
+ * 화면을 바꾸는 누름(클릭·뒤로가기) 직전에도 지금 위치를 한 번 더 적어 둔다.
+ */
+const scrolls = new Map<string, number>()
+function ScrollKeeper({ id, children }: { id: string; children: React.ReactNode }) {
+  const idRef = useRef(id)
+  useLayoutEffect(() => {
+    idRef.current = id
+    window.scrollTo(0, scrolls.get(id) ?? 0)
+    const save = () => scrolls.set(idRef.current, window.scrollY)
+    window.addEventListener('scroll', save, { passive: true })
+    document.addEventListener('click', save, true)
+    window.addEventListener('pagehide', save)
+    window.addEventListener('popstate', save)
+    return () => {
+      window.removeEventListener('scroll', save)
+      document.removeEventListener('click', save, true)
+      window.removeEventListener('pagehide', save)
+      window.removeEventListener('popstate', save)
+    }
+  }, [id])
+  return <>{children}</>
+}
+
+type PlanScreen = { name: 'play' } | { name: 'edit'; focus?: string; from: TabId } | { name: 'recs'; day?: number; from: TabId | 'edit' }
+
+function TripApp({ meta, lib, tab, setTab }: { meta: TripMeta; lib: LibraryStore; tab: TabId; setTab: (t: TabId) => void }) {
   const store = useTrip(meta)
   const { trip } = store
-  const [screen, setScreen] = useState<Screen>({ name: 'cover' })
+  // 탭마다 보던 화면을 따로 기억한다(탭을 오가도 유지)
+  const [plan, setPlan] = useState<PlanScreen>({ name: 'play' })
+  const [bagTab, setBagTab] = useState<BagTab>('money')
   const [day, setDay] = useState(-1)
   const [quest, setQuest] = useState(0)
 
-  // 첫 진입: 오늘이 여행 중이면 그날, 그 날의 첫 미완료 퀘스트
+  // 첫 진입: 오늘이 여행 중이면 그날, 그 날의 첫 미완료 장소
   useEffect(() => {
     if (!trip || day >= 0) return
     const d = todayIndex(trip)
@@ -69,35 +121,42 @@ function TripApp({ meta, lib }: { meta: TripMeta; lib: LibraryStore }) {
     if (trip?.title) document.title = `${trip.title} · 여행 퀘스트`
   }, [trip?.title])
 
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [screen.name])
+  // 일정 탭의 하위 화면(편집·추천)은 뒤로가기로 닫힌다. 다른 탭에서 열었으면 그 탭으로 돌아간다
+  const closePlan = useCallback(() => {
+    if (plan.name === 'recs' && plan.from === 'edit') return setPlan({ name: 'edit', from: 'plan' })
+    if (plan.name !== 'play' && plan.from !== 'plan' && plan.from !== 'edit') setTab(plan.from)
+    setPlan({ name: 'play' })
+  }, [plan, setTab])
+  useBackLayer(tab === 'plan' && plan.name !== 'play', closePlan)
 
   if (!trip)
     return (
       <div className="loading screen">
         <div className="spinner" aria-hidden />
-        <p>모험 지도 펼치는 중…</p>
+        <p>일정 펼치는 중…</p>
       </div>
     )
 
   const d = Math.max(0, Math.min(day, trip.days.length - 1))
+  const openPlan = (s: PlanScreen) => {
+    setPlan(s)
+    setTab('plan')
+  }
 
   return (
-    <>
-      {screen.name === 'cover' && (
+    <ScrollKeeper id={`${meta.id}:${tab}:${tab === 'plan' ? plan.name : tab === 'bag' ? bagTab : ''}`}>
+      {tab === 'trip' && (
         <Cover
           store={store}
           trip={trip}
           lib={lib}
-          onPlay={() => setScreen({ name: 'play' })}
-          onEdit={() => setScreen({ name: 'edit' })}
-          onRecs={() => setScreen({ name: 'recs', from: 'cover' })}
-          onBook={() => setScreen({ name: 'book', from: 'cover' })}
-          onBag={() => setScreen({ name: 'bag' })}
+          onPlay={() => openPlan({ name: 'play' })}
+          onEdit={() => openPlan({ name: 'edit', from: 'trip' })}
+          onRecs={() => openPlan({ name: 'recs', from: 'trip' })}
+          onBook={() => setTab('book')}
         />
       )}
-      {screen.name === 'play' && (
+      {tab === 'plan' && plan.name === 'play' && (
         <Stage
           store={store}
           trip={trip}
@@ -105,52 +164,50 @@ function TripApp({ meta, lib }: { meta: TripMeta; lib: LibraryStore }) {
           quest={quest}
           setDay={setDay}
           setQuest={setQuest}
-          onBack={() => setScreen({ name: 'cover' })}
-          onEdit={(focus) => setScreen({ name: 'edit', focus })}
-          onBook={() => setScreen({ name: 'book', from: 'play' })}
+          onEdit={(focus) => setPlan({ name: 'edit', focus, from: 'plan' })}
+          onBook={() => setTab('book')}
         />
       )}
-      {screen.name === 'edit' && (
+      {tab === 'plan' && plan.name === 'edit' && (
         <Editor
           store={store}
           trip={trip}
-          focusId={screen.focus}
-          onBack={() => setScreen(screen.focus ? { name: 'play' } : { name: 'cover' })}
-          onRecs={(day) => setScreen({ name: 'recs', day, from: 'edit' })}
+          focusId={plan.focus}
+          onBack={closePlan}
+          onRecs={(day) => setPlan({ name: 'recs', day, from: 'edit' })}
           onDisconnect={() => lib.disconnect(meta.id)}
         />
       )}
-      {screen.name === 'recs' && (
+      {tab === 'plan' && plan.name === 'recs' && (
         <Recs
           store={store}
           trip={trip}
-          initialDay={screen.day}
-          onBack={() => setScreen(screen.from === 'edit' ? { name: 'edit' } : { name: 'cover' })}
+          initialDay={plan.day}
+          onBack={closePlan}
           onApplied={() => {
             setDay(0)
             setQuest(0)
-            setScreen({ name: 'play' })
+            setPlan({ name: 'play' })
           }}
         />
       )}
-      {screen.name === 'bag' && <Bag store={store} trip={trip} onBack={() => setScreen({ name: 'cover' })} />}
-      {screen.name === 'book' && (
+      {tab === 'book' && (
         <Book
           store={store}
           trip={trip}
-          onBack={() => setScreen(screen.from === 'play' ? { name: 'play' } : { name: 'cover' })}
           onOpen={(d, q) => {
             setDay(d)
             setQuest(q)
-            setScreen({ name: 'play' })
+            openPlan({ name: 'play' })
           }}
         />
       )}
+      {tab === 'bag' && <Bag store={store} trip={trip} tab={bagTab} onTab={setBagTab} />}
       {notice && (
         <div className="toast" role="status">
           {notice}
         </div>
       )}
-    </>
+    </ScrollKeeper>
   )
 }

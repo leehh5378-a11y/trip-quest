@@ -1,4 +1,5 @@
 import { draftLine, tripLine } from '../libText'
+import { useBackLayer, useScrollLock } from '../nav'
 import type { LibraryStore } from '../useLibrary'
 
 /**
@@ -6,6 +7,8 @@ import type { LibraryStore } from '../useLibrary'
  * mode='new' 는 이어 쓸 초안이 있을 때만 연다: 이어 쓰기 또는 별도 새 초안을 직접 고르게 한다.
  */
 export default function LibrarySheet({ lib, currentId, mode, onClose }: { lib: LibraryStore; currentId: string; mode: 'switch' | 'new'; onClose: () => void }) {
+  useBackLayer(true, onClose)
+  useScrollLock(true)
   const go = (fn: () => void) => {
     fn()
     onClose()

@@ -1,3 +1,4 @@
+import { useScrollLock } from '../nav'
 import { useEffect, useRef, useState } from 'react'
 import { compressImage, rememberPhoto } from '../photos'
 import type { TripStore } from '../store'
@@ -32,6 +33,7 @@ export default function PlaceSheet({
   onClose: () => void
 }) {
   const [p, setP] = useState<Place>(place)
+  useScrollLock(true)
   const [day, setDay] = useState(dayIndex)
   const [hits, setHits] = useState<Hit[] | null>(null)
   const [busy, setBusy] = useState('')

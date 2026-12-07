@@ -12,6 +12,7 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { shareUrl } from '../api'
+import { useBackLayer } from '../nav'
 import { compressImage, rememberPhoto } from '../photos'
 import { parseBackup, toBackup } from '../normalize'
 import { sampleTrip } from '../sample'
@@ -69,6 +70,7 @@ export default function Editor({
   onDisconnect: () => void
 }) {
   const [editing, setEditing] = useState<Editing | null>(null)
+  useBackLayer(!!editing, () => setEditing(null))
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const coverRef = useRef<HTMLInputElement>(null)
