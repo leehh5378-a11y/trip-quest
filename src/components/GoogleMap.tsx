@@ -110,7 +110,9 @@ export default function GoogleMap({
   useEffect(() => {
     const m = map.current
     if (!m || !cur) return
-    m.panTo({ lat: cur.lat!, lng: cur.lng! }) // 부드럽게 옮겨 가기
+    const b = m.getBounds()
+    const pos = { lat: cur.lat!, lng: cur.lng! }
+    if (b && !b.contains(pos)) m.panTo(pos) // 화면 밖일 때만 부드럽게 옮겨 가기 (전체 동선은 그대로 보이게)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur?.id])
 
