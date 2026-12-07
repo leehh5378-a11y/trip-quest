@@ -4704,3 +4704,141 @@ html.kb-open .d2-bottom {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* 09 · 장소 변경(시안 I) */
+.it-change {
+  justify-self: start;
+  min-height: 40px;
+  font-weight: 700;
+}
+.it-toast {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--dock) + 10px);
+  z-index: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--r-card);
+  background: var(--ink);
+  color: var(--paper-3);
+  font-size: 14px;
+}
+.it-toast .link-btn {
+  flex: none;
+  color: #ffd9c9;
+  font-weight: 800;
+}
+.rp {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 120px;
+}
+.rp-flow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.rp-flow li {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--paper-2);
+}
+.rp-flow li.is-now {
+  background: #fff6f0;
+  border: 1.5px solid var(--vermilion-soft);
+  font-weight: 800;
+}
+.rp-flow small {
+  color: var(--ink-2);
+}
+.rp-warn {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff4dc;
+  color: #6b4a10;
+  font-size: 14px;
+}
+.rp-from {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+}
+.rp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.rp-cand {
+  border: 1.5px solid var(--line-soft);
+  border-radius: var(--r-card);
+  background: var(--paper-3);
+}
+.rp-cand.is-on {
+  border-color: var(--vermilion);
+  background: #fff6f0;
+}
+.rp-cand.is-closed {
+  opacity: 0.75;
+}
+.rp-cand-main {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--ink);
+}
+.rp-cand-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.rp-note,
+.rp-leg,
+.rp-meta {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.rp-bad,
+.rp-late {
+  color: var(--vermilion-dark);
+  font-size: 13px;
+  font-weight: 700;
+}
+.rp-ok {
+  color: var(--teal);
+  font-size: 13px;
+}
+.rp-dir {
+  display: block;
+  padding: 0 12px 10px;
+}
+.rp-bottom {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 14px calc(10px + var(--safe-b));
+  border-top: 1px solid var(--line-soft);
+  background: var(--paper);
+}
+.rp-bottom p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}

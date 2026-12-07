@@ -5,6 +5,8 @@ import {
 } from '../library'
 import { memStorage } from './memStorage'
 import { firstOpen, todayIndex } from '../util'
+import { candToPlace, compareCands, replacePlace, skipPlace } from '../recs/replace'
+import type { Cand } from '../recs/engine'
 import type { Place, Trip } from '../types'
 
 const DEP = 'AKfycbTEST_deploy_id_0123456789'
@@ -210,5 +212,69 @@ describe('08 내 일정 첫 진입·바우처 연결', () => {
     const edited = { ...trip, days: trip.days.map((d) => ({ ...d, places: d.places.map((p) => (p.id === 'd' ? { ...p, name: '새 이름', memo: 'm' } : p)) })) }
     const v = edited.vouchers![0]
     expect(edited.days.flatMap((d) => d.places).find((p) => p.id === v.placeId)?.name).toBe('새 이름')
+  })
+})
+
+describe('09 장소 바꾸기·건너뛰기', () => {
+  const base = {
+    title: 't',
+    days: [
+      {
+        id: 'd1',
+        date: '2027-01-11',
+        title: '',
+        places: [
+          { id: 'a', name: 'A', kind: 'sight', time: '10:00', stayMin: 60, lat: 26.3155, lng: 127.7539 },
+          { id: 'b', name: '블루씰', kind: 'food', time: '12:00', memo: '내 메모', photo: 'data:x', done: false, lat: 26.3164, lng: 127.7576 },
+          { id: 'c', name: 'C', kind: 'sight', time: '13:00', lat: 26.32, lng: 127.76 },
+        ],
+      },
+    ],
+    vouchers: [{ id: 'v', kind: 'etc', title: '예약', code: '', memo: '', link: '', file: '', date: '', placeId: 'b' }],
+  } as unknown as Trip
+  const cand = (id: string, o: Partial<Cand> = {}): Cand => ({ id, name: id, cat: 'food', kind: 'food', tags: [], areaKo: '', stay: 40, lat: 26.317, lng: 127.758, ...o })
+
+  it('바꾸면 새 id·시각 유지, 예전 메모·사진·도장 안 넘어옴, 예약 연결 풀림', () => {
+    const np = candToPlace(cand('g:x', { name: '새 가게' }), 'new1', '12:00')
+    const { trip, unlinked } = replacePlace(base, 0, 'b', np)
+    const p = trip.days[0].places[1]
+    expect(p).toMatchObject({ id: 'new1', name: '새 가게', time: '12:00' })
+    expect(p.memo).toBeUndefined()
+    expect(p.photo).toBeUndefined()
+    expect(p.done).toBeUndefined()
+    expect(unlinked.map((v) => v.id)).toEqual(['v'])
+    expect(trip.vouchers![0].placeId).toBeUndefined()
+    expect(base.days[0].places[1].name).toBe('블루씰') // 원본 그대로(취소하면 원래대로)
+  })
+  it('건너뛰기는 방문과 따로. 도장 받은 곳은 건너뛸 수 없음', () => {
+    const t = skipPlace(base, 0, 'b', true)
+    expect(t.days[0].places[1]).toMatchObject({ skipped: true })
+    expect(t.days[0].places[1].done).toBeFalsy()
+    expect(firstOpen(t.days[0].places)).toBe(0)
+    const done = { ...base, days: [{ ...base.days[0], places: base.days[0].places.map((p) => (p.id === 'a' ? { ...p, done: true } : p)) }] }
+    expect(skipPlace(done, 0, 'a', true).days[0].places[0].skipped).toBeFalsy()
+  })
+  it('후보 비교: 같은 분류·영업 먼저, 다음 일정에 늦을지(추정), 위치 모르면 계산 안 함', () => {
+    const next = base.days[0].places[2]
+    const hours = ['월요일: 휴무', '화요일: 휴무']
+    const rows = compareCands([cand('far', { lat: 26.69, lng: 127.88 }), cand('shop', { cat: 'shop', kind: 'shop' }), cand('near'), cand('closed', { google: { placeId: 'x', rating: 4, reviews: 1, status: 'OPERATIONAL', hours, mapsUri: '', address: '' } }), cand('nopos', { lat: undefined, lng: undefined }), cand('블루씰')], {
+      from: { lat: 26.3155, lng: 127.7539 },
+      next,
+      cat: 'food',
+      date: '2027-01-11', // 월요일
+      startMin: 11 * 60,
+      transport: 'transit',
+      exclude: new Set(['블루씰']),
+    })
+    expect(rows.map((r) => r.c.id)).toEqual(['near', 'far', 'nopos', 'closed', 'shop'])
+    expect(rows[0].late).toBe(false)
+    expect(rows[1].late).toBe(true)
+    expect(rows[2].a).toBeNull()
+    expect(rows[2].late).toBeNull()
+    expect(rows[3].closed).toBe(true)
+    const same = compareCands([cand('오키나와 츄라우미', { lat: 26.3155, lng: 127.7539 }), cand('near')], {
+      from: null, next: null, cat: 'food', date: '', startMin: null, transport: 'transit', exclude: new Set(), excludePos: [{ lat: 26.3155, lng: 127.7539 }],
+    })
+    expect(same.map((r) => r.c.id)).toEqual(['near'])
   })
 })

@@ -6,6 +6,8 @@ import { hasPos, mapLink, routeLink, shortDate } from '../util'
 import { newBadges, type Badge } from '../game'
 import { VoucherFileView } from './Bag'
 import MapView from './MapView'
+import ReplaceSheet from './ReplaceSheet'
+import { replacePlace, skipPlace } from '../recs/replace'
 import Photo from './Photo'
 import SaveBadge from './SaveBadge'
 
@@ -57,6 +59,8 @@ export default function Stage({
   const [mapOpen, setMapOpen] = useState(() => localStorage.getItem(MAP_KEY) !== '0')
   const [bigMap, setBigMap] = useState(false)
   const [voucher, setVoucher] = useState<Voucher | null>(null)
+  const [replaceId, setReplaceId] = useState('')
+  const [toast, setToast] = useState<{ text: string; t: number } | null>(null)
   const rows = useRef(new Map<string, HTMLLIElement>())
   useBackLayer(cleared, () => setCleared(false))
   useBackLayer(badges.length > 0 && !cleared, () => setBadges([]))
@@ -102,6 +106,29 @@ export default function Stage({
         if (n >= 0) window.setTimeout(() => pick(n, true), 700)
       }
     }
+  }
+
+  const say = (text: string) => {
+    const t = Date.now()
+    setToast({ text, t })
+    window.setTimeout(() => setToast((x) => (x?.t === t ? null : x)), 9000)
+  }
+  const doReplace = (old: Place, np: Place) => {
+    const { unlinked } = replacePlace(trip, day, old.id, np)
+    store.update((t) => replacePlace(t, day, old.id, np).trip)
+    setReplaceId('')
+    setOpenId(np.id)
+    say(`${old.name} → ${np.name}(으)로 바꿨어요.${unlinked.length ? ` 예약 ${unlinked.length}건 연결을 풀었어요.` : ''}`)
+  }
+  const doSkip = (x: Place, i: number) => {
+    const on = !x.skipped
+    store.update((t) => skipPlace(t, day, x.id, on))
+    setReplaceId('')
+    if (on) {
+      say(`${x.name}을(를) 건너뛰었어요. 도장으로 세지 않아요.`)
+      const n = places.findIndex((y, k) => k > i && !y.done && !y.skipped)
+      if (n >= 0) pick(n, true)
+    } else say(`${x.name} 건너뛰기를 취소했어요.`)
   }
 
   const linkVoucher = (vid: string, placeId: string | undefined) =>
@@ -281,6 +308,11 @@ export default function Stage({
                           {x.done ? '✓ 도장 받음' : '도장 찍기'}
                         </button>
                       </div>
+                      {x.kind !== 'flight' && !x.done && (
+                        <button className="link-btn it-change" onClick={() => setReplaceId(x.id)}>
+                          {x.skipped ? '건너뛴 장소 · 되살리기·변경 ›' : '장소 변경 ›'}
+                        </button>
+                      )}
                       {stamp === x.id && (
                         <div className="stamp" aria-hidden>
                           도장 쾅!
@@ -368,6 +400,35 @@ export default function Stage({
               }}
             />
           </div>
+        </div>
+      )}
+      {replaceId && places.some((y) => y.id === replaceId) && (
+        <ReplaceSheet
+          trip={trip}
+          dayIdx={day}
+          place={places.find((y) => y.id === replaceId)!}
+          onClose={() => setReplaceId('')}
+          onPick={(np) => doReplace(places.find((y) => y.id === replaceId)!, np)}
+          onSkip={() => {
+            const k = places.findIndex((y) => y.id === replaceId)
+            doSkip(places[k], k)
+          }}
+        />
+      )}
+      {toast && (
+        <div className="it-toast" role="status">
+          <span>{toast.text}</span>
+          {store.canUndo && (
+            <button
+              className="link-btn"
+              onClick={() => {
+                store.undo()
+                setToast(null)
+              }}
+            >
+              되돌리기
+            </button>
+          )}
         </div>
       )}
       {voucher && <VoucherSheet store={store} v={voucher} onClose={() => setVoucher(null)} />}
