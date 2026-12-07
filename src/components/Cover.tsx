@@ -1,0 +1,78 @@
+import type { TripStore } from '../store'
+import type { Trip } from '../types'
+import { dateRange, progress } from '../util'
+import Photo from './Photo'
+import SaveBadge from './SaveBadge'
+
+export default function Cover({
+  store,
+  trip,
+  onPlay,
+  onEdit,
+}: {
+  store: TripStore
+  trip: Trip
+  onPlay: () => void
+  onEdit: () => void
+}) {
+  const pr = progress(trip)
+  const started = pr.done > 0
+  return (
+    <main className="cover screen">
+      <div className="cover-art" aria-hidden>
+        {trip.cover.image ? (
+          <Photo backend={store.backend} photoRef={trip.cover.image} className="cover-photo" />
+        ) : (
+          <div className="scene">
+            <span className="moon" />
+            <span className="star s1" />
+            <span className="star s2" />
+            <span className="star s3" />
+            <span className="hill h1" />
+            <span className="hill h2" />
+            <span className="torii" />
+          </div>
+        )}
+      </div>
+
+      <div className="cover-top">
+        <SaveBadge store={store} />
+      </div>
+
+      <section className="cover-body">
+        {trip.region && <span className="chip chip-gold">📍 {trip.region}</span>}
+        <h1>{trip.title || '새 여행'}</h1>
+        {trip.tagline && <p className="tagline">{trip.tagline}</p>}
+        <p className="meta">
+          {[dateRange(trip), trip.travelers].filter(Boolean).join(' · ')}
+        </p>
+
+        <div className="xp" aria-label={`도장 ${pr.done}/${pr.total}`}>
+          <div className="xp-row">
+            <b>도장</b>
+            <span className="num">
+              {pr.done} / {pr.total}
+            </span>
+          </div>
+          <div className="bar">
+            <i style={{ width: `${pr.pct}%` }} />
+          </div>
+        </div>
+
+        {trip.isSample && (
+          <p className="hint">예시 일정이에요. [일정 편집]에서 내 여행으로 바꿔 보세요.</p>
+        )}
+
+        <div className="cover-actions">
+          <button className="btn btn-coral btn-big" onClick={onPlay}>
+            {started ? '모험 이어 가기' : '모험 시작'} ▶
+          </button>
+          <button className="btn btn-paper" onClick={onEdit}>
+            ✎ 일정 편집
+          </button>
+        </div>
+        {trip.cover.image && trip.cover.credit && <p className="credit">표지 사진 {trip.cover.credit}</p>}
+      </section>
+    </main>
+  )
+}

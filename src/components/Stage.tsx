@@ -1,0 +1,224 @@
+import { useEffect, useRef, useState } from 'react'
+import type { TripStore } from '../store'
+import { kindInfo, type Trip } from '../types'
+import { mapLink, routeLink, shortDate } from '../util'
+import MapView from './MapView'
+import Photo from './Photo'
+import SaveBadge from './SaveBadge'
+
+export default function Stage({
+  store,
+  trip,
+  day,
+  quest,
+  setDay,
+  setQuest,
+  onBack,
+  onEdit,
+}: {
+  store: TripStore
+  trip: Trip
+  day: number
+  quest: number
+  setDay: (i: number) => void
+  setQuest: (i: number) => void
+  onBack: () => void
+  onEdit: (placeId?: string) => void
+}) {
+  const d = trip.days[day]
+  const places = d?.places ?? []
+  const p = places[quest]
+  const [stamp, setStamp] = useState(false)
+  const [cleared, setCleared] = useState(false)
+  const stripRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    stripRef.current?.querySelector('.is-active')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+  }, [quest, day])
+
+  const toggleDone = () => {
+    if (!p) return
+    const next = !p.done
+    store.update((t) => ({
+      ...t,
+      days: t.days.map((x, i) =>
+        i !== day ? x : { ...x, places: x.places.map((y) => (y.id === p.id ? { ...y, done: next } : y)) },
+      ),
+    }))
+    if (next) {
+      setStamp(true)
+      window.setTimeout(() => setStamp(false), 900)
+      const allDone = places.every((y) => (y.id === p.id ? true : y.done))
+      if (allDone) window.setTimeout(() => setCleared(true), 700)
+      else if (quest < places.length - 1) window.setTimeout(() => setQuest(quest + 1), 700)
+    }
+  }
+
+  const k = p ? kindInfo(p.kind) : null
+  const doneCount = places.filter((x) => x.done).length
+
+  return (
+    <main className="stage screen">
+      <header className="topbar">
+        <button className="icon-btn" onClick={onBack} aria-label="표지로">
+          ←
+        </button>
+        <div className="topbar-title">
+          <b>{trip.title}</b>
+        </div>
+        <SaveBadge store={store} />
+      </header>
+
+      <nav className="tabs" aria-label="스테이지">
+        {trip.days.map((x, i) => {
+          const all = x.places.length > 0 && x.places.every((y) => y.done)
+          return (
+            <button
+              key={i}
+              className={`tab${i === day ? ' is-active' : ''}${all ? ' is-clear' : ''}`}
+              onClick={() => {
+                setDay(i)
+                setQuest(0)
+              }}
+              aria-current={i === day}
+            >
+              <small>STAGE {i + 1}</small>
+              <span>{shortDate(x.date) || x.title}</span>
+              {all && <em aria-label="클리어">★</em>}
+            </button>
+          )
+        })}
+      </nav>
+
+      {d && (
+        <div className="stage-head">
+          <h2>{d.title || `${day + 1}일차`}</h2>
+          <span className="num">
+            {doneCount}/{places.length} 클리어
+          </span>
+        </div>
+      )}
+
+      <MapView places={places} active={quest} onPick={setQuest} />
+
+      <div className="strip" ref={stripRef} role="tablist" aria-label="퀘스트">
+        {places.map((x, i) => (
+          <button
+            key={x.id}
+            role="tab"
+            aria-selected={i === quest}
+            className={`dot k-${x.kind}${i === quest ? ' is-active' : ''}${x.done ? ' is-done' : ''}`}
+            onClick={() => setQuest(i)}
+            title={x.name}
+          >
+            {x.done ? '✓' : i + 1}
+          </button>
+        ))}
+      </div>
+
+      {p && k ? (
+        <article className={`card quest k-${p.kind}${p.done ? ' is-done' : ''}`} key={p.id}>
+          <div className="quest-top">
+            <span className={`chip k-${p.kind}`}>
+              {k.icon} {k.ko}
+            </span>
+            <span className="quest-no">
+              QUEST {quest + 1}
+              {p.time && <> · {p.time}</>}
+            </span>
+          </div>
+          <h3>{p.name}</h3>
+          {p.localName && <p className="local">{p.localName}</p>}
+          <Photo backend={store.backend} photoRef={p.photo} credit={p.photoCredit} className="quest-photo" alt={p.name} />
+          {p.memo && <p className="memo">{p.memo}</p>}
+          {!!p.details?.length && (
+            <dl className="details">
+              {p.details.map((x, i) => (
+                <div key={i}>
+                  <dt>{x.label}</dt>
+                  <dd>{x.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {p.address && <p className="addr">📍 {p.address}</p>}
+          <div className="links">
+            <a className="btn btn-sm btn-paper2" href={mapLink(p)} target="_blank" rel="noopener noreferrer">
+              🗺 지도
+            </a>
+            <a className="btn btn-sm btn-paper2" href={routeLink(p)} target="_blank" rel="noopener noreferrer">
+              🧭 길찾기
+            </a>
+            {p.naverUrl && (
+              <a className="btn btn-sm btn-paper2" href={p.naverUrl} target="_blank" rel="noopener noreferrer">
+                N 네이버
+              </a>
+            )}
+            <button className="btn btn-sm btn-paper2" onClick={() => onEdit(p.id)}>
+              ✎ 고치기
+            </button>
+          </div>
+          {trip.routeIsExample && <p className="hint-sm">예시 동선이에요. 실제 이동 시간은 지도에서 확인하세요.</p>}
+          {stamp && (
+            <div className="stamp" aria-hidden>
+              도장 쾅!
+            </div>
+          )}
+        </article>
+      ) : (
+        <div className="card empty">
+          <p>이 스테이지에 퀘스트가 없어요.</p>
+          <button className="btn btn-coral" onClick={() => onEdit()}>
+            장소 추가하러 가기
+          </button>
+        </div>
+      )}
+
+      {p && (
+        <footer className="bottombar">
+          <button className="btn btn-ink" disabled={quest === 0} onClick={() => setQuest(quest - 1)} aria-label="이전 퀘스트">
+            ◀
+          </button>
+          <button className={`btn btn-big ${p.done ? 'btn-mint' : 'btn-gold'}`} onClick={toggleDone}>
+            {p.done ? '✓ 도장 받음' : '도장 찍기'}
+          </button>
+          <button
+            className="btn btn-ink"
+            disabled={quest >= places.length - 1}
+            onClick={() => setQuest(quest + 1)}
+            aria-label="다음 퀘스트"
+          >
+            ▶
+          </button>
+        </footer>
+      )}
+
+      {cleared && (
+        <div className="overlay" role="dialog" aria-modal="true" aria-label="스테이지 클리어" onClick={() => setCleared(false)}>
+          <div className="clear-card">
+            <p className="clear-small">STAGE {day + 1}</p>
+            <p className="clear-big">CLEAR!</p>
+            <p>{d?.title} 퀘스트를 모두 끝냈어요.</p>
+            {day < trip.days.length - 1 ? (
+              <button
+                className="btn btn-coral btn-big"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setCleared(false)
+                  setDay(day + 1)
+                  setQuest(0)
+                }}
+              >
+                다음 스테이지 ▶
+              </button>
+            ) : (
+              <button className="btn btn-gold btn-big" onClick={() => setCleared(false)}>
+                모험 완료 🎉
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
+  )
+}

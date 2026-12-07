@@ -1,0 +1,335 @@
+/**
+ * 여행 퀘스트 — 구글 시트 저장소 (JSON API)
+ *
+ * 이 파일은 구글 시트의 [확장 프로그램 → Apps Script]에 붙여 넣고
+ * [배포 → 새 배포 → 웹 앱, 실행: 나, 액세스: 모든 사용자]로 배포한다.
+ * 배포 ID를 앱 주소 끝에 #k=<배포 ID> 로 붙이면 연결된다.
+ *
+ * 시트 구조 (없으면 자동 생성)
+ *  - 설정: 항목 | 값
+ *  - 날짜: 순서 | 날짜 | 제목
+ *  - 일정: ID | 날짜순서 | 시간 | 종류 | 이름 | 현지어 | 메모 | 위도 | 경도 | 주소 | 상세 | 지도링크 | 네이버링크 | 사진 | 사진출처 | 방문
+ *
+ * 시트에서 직접 고쳐도 onEdit 가 버전을 올려서 앱이 새로 불러온다.
+ */
+
+var SHEET_SETTINGS = '설정';
+var SHEET_DAYS = '날짜';
+var SHEET_PLACES = '일정';
+var PLACE_HEADERS = ['ID', '날짜순서', '시간', '종류', '이름', '현지어', '메모', '위도', '경도', '주소', '상세', '지도링크', '네이버링크', '사진', '사진출처', '방문'];
+var KINDS = ['flight', 'train', 'stay', 'food', 'sight', 'shop'];
+var PHOTO_FOLDER = '여행 퀘스트 사진';
+var MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+var MAX_PHOTOS = 400;
+var MAX_DAYS = 60;
+var MAX_PLACES = 500;
+
+// ───────── 입구 ─────────
+function doGet(e) {
+  try {
+    var p = (e && e.parameter) || {};
+    if (p.action === 'version') return json_({ version: getVersion_() });
+    if (p.action === 'photo') return json_({ data: readPhoto_(p.ref) });
+    return json_({ trip: readTrip_(), version: getVersion_() });
+  } catch (err) {
+    return json_({ error: String(err.message || err) });
+  }
+}
+
+function doPost(e) {
+  try {
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (body.action === 'save') return json_(saveTrip_(body.trip, Number(body.baseVersion)));
+    if (body.action === 'upload') return json_({ ref: savePhoto_(body.dataUrl) });
+    throw new Error('알 수 없는 요청이에요.');
+  } catch (err) {
+    return json_({ error: String(err.message || err) });
+  }
+}
+
+/** 시트를 손으로 고치면 버전을 올린다 (단순 트리거). */
+function onEdit() {
+  bumpVersion_();
+}
+
+/** 처음 한 번 편집기에서 실행해 권한을 승인하고 시트를 만든다. */
+function setup() {
+  ensureSheets_();
+  photoFolder_();
+  Logger.log('준비 완료. 버전 ' + getVersion_());
+}
+
+// ───────── 버전 ─────────
+function getVersion_() {
+  return Number(PropertiesService.getScriptProperties().getProperty('VERSION') || 1);
+}
+function bumpVersion_() {
+  var v = getVersion_() + 1;
+  PropertiesService.getScriptProperties().setProperty('VERSION', String(v));
+  return v;
+}
+
+// ───────── 읽기 ─────────
+function readTrip_() {
+  var ss = SpreadsheetApp.getActive();
+  var set = ss.getSheetByName(SHEET_SETTINGS);
+  var daySheet = ss.getSheetByName(SHEET_DAYS);
+  var placeSheet = ss.getSheetByName(SHEET_PLACES);
+  if (!set || !daySheet || !placeSheet) return null;
+
+  var s = {};
+  var sv = set.getDataRange().getValues();
+  for (var i = 1; i < sv.length; i++) if (sv[i][0]) s[String(sv[i][0])] = sv[i][1];
+  if (!s['제목'] && daySheet.getLastRow() < 2) return null;
+
+  var days = [];
+  var dv = daySheet.getDataRange().getValues();
+  for (var d = 1; d < dv.length; d++) {
+    if (dv[d][0] === '' && dv[d][1] === '') continue;
+    days.push({ order: Number(dv[d][0]) || d, date: dateStr_(dv[d][1]), title: String(dv[d][2] || ''), places: [] });
+  }
+  days.sort(function (a, b) { return a.order - b.order; });
+  var byOrder = {};
+  days.forEach(function (x) { byOrder[x.order] = x; });
+
+  var pv = placeSheet.getDataRange().getValues();
+  for (var r = 1; r < pv.length; r++) {
+    var row = pv[r];
+    if (!row[4]) continue;
+    var day = byOrder[Number(row[1])];
+    if (!day) continue;
+    var details = [];
+    try { details = row[10] ? JSON.parse(row[10]) : []; } catch (e) { details = []; }
+    day.places.push({
+      id: String(row[0] || ('s' + r)),
+      time: timeStr_(row[2]),
+      kind: KINDS.indexOf(String(row[3])) >= 0 ? String(row[3]) : 'sight',
+      name: String(row[4]),
+      localName: String(row[5] || ''),
+      memo: String(row[6] || ''),
+      lat: row[7] === '' ? null : Number(row[7]),
+      lng: row[8] === '' ? null : Number(row[8]),
+      address: String(row[9] || ''),
+      details: details,
+      mapUrl: String(row[11] || ''),
+      naverUrl: String(row[12] || ''),
+      photo: String(row[13] || ''),
+      photoCredit: String(row[14] || ''),
+      done: row[15] === true || String(row[15]).toUpperCase() === 'TRUE',
+    });
+  }
+
+  return {
+    title: String(s['제목'] || ''),
+    tagline: String(s['한줄소개'] || ''),
+    travelers: String(s['여행자'] || ''),
+    region: String(s['지역'] || ''),
+    isSample: bool_(s['샘플']),
+    routeIsExample: bool_(s['예시경로']),
+    cover: { image: String(s['표지사진'] || ''), credit: String(s['표지출처'] || '') },
+    days: days.map(function (x) { return { date: x.date, title: x.title, places: x.places }; }),
+  };
+}
+
+// ───────── 저장 ─────────
+function saveTrip_(trip, baseVersion) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw new Error('다른 사람이 저장 중이에요. 잠시 뒤 다시 시도해 주세요.');
+  try {
+    var current = getVersion_();
+    if (baseVersion !== current) {
+      // 그 사이 다른 사람이 고침 → 최신 내용을 돌려주고 앱이 합치게 한다
+      return { ok: false, version: current, trip: readTrip_() };
+    }
+    var t = clean_(trip);
+    writeTrip_(t);
+    var v = bumpVersion_();
+    try { trashUnusedPhotos_(t); } catch (e) { /* 정리 실패는 저장에 영향 없음 */ }
+    return { ok: true, version: v };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function writeTrip_(t) {
+  ensureSheets_();
+  var ss = SpreadsheetApp.getActive();
+
+  var set = ss.getSheetByName(SHEET_SETTINGS);
+  var rows = [
+    ['항목', '값'],
+    ['제목', t.title], ['한줄소개', t.tagline], ['여행자', t.travelers], ['지역', t.region],
+    ['샘플', t.isSample], ['예시경로', t.routeIsExample],
+    ['표지사진', t.cover.image], ['표지출처', t.cover.credit],
+  ];
+  set.clearContents();
+  set.getRange(1, 1, rows.length, 2).setValues(rows);
+
+  var daySheet = ss.getSheetByName(SHEET_DAYS);
+  daySheet.clearContents();
+  var dRows = [['순서', '날짜', '제목']];
+  t.days.forEach(function (d, i) { dRows.push([i + 1, d.date, d.title]); });
+  daySheet.getRange(1, 2, dRows.length, 1).setNumberFormat('@'); // 날짜를 글자로 (시간대 밀림 방지)
+  daySheet.getRange(1, 1, dRows.length, 3).setValues(dRows);
+
+  var placeSheet = ss.getSheetByName(SHEET_PLACES);
+  placeSheet.clearContents();
+  var pRows = [PLACE_HEADERS];
+  t.days.forEach(function (d, i) {
+    d.places.forEach(function (p) {
+      pRows.push([
+        p.id, i + 1, p.time, p.kind, p.name, p.localName, p.memo,
+        p.lat == null ? '' : p.lat, p.lng == null ? '' : p.lng, p.address,
+        p.details.length ? JSON.stringify(p.details) : '', p.mapUrl, p.naverUrl,
+        p.photo, p.photoCredit, p.done,
+      ]);
+    });
+  });
+  placeSheet.getRange(1, 3, pRows.length, 1).setNumberFormat('@'); // 시간이 날짜로 바뀌지 않게
+  placeSheet.getRange(1, 1, pRows.length, PLACE_HEADERS.length).setValues(pRows);
+}
+
+function ensureSheets_() {
+  var ss = SpreadsheetApp.getActive();
+  [[SHEET_SETTINGS, ['항목', '값']], [SHEET_DAYS, ['순서', '날짜', '제목']], [SHEET_PLACES, PLACE_HEADERS]].forEach(function (x) {
+    var sh = ss.getSheetByName(x[0]);
+    if (!sh) {
+      sh = ss.insertSheet(x[0]);
+      sh.getRange(1, 1, 1, x[1].length).setValues([x[1]]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    }
+  });
+}
+
+// ───────── 입력 정리 (링크를 아는 누구나 저장할 수 있으므로 꼭 검사) ─────────
+function clean_(trip) {
+  if (!trip || typeof trip !== 'object') throw new Error('일정 데이터가 비어 있어요.');
+  var days = Array.isArray(trip.days) ? trip.days.slice(0, MAX_DAYS) : [];
+  var count = 0;
+  return {
+    title: str_(trip.title, 80),
+    tagline: str_(trip.tagline, 160),
+    travelers: str_(trip.travelers, 40),
+    region: str_(trip.region, 40),
+    isSample: !!trip.isSample,
+    routeIsExample: !!trip.routeIsExample,
+    cover: { image: ref_(trip.cover && trip.cover.image), credit: str_(trip.cover && trip.cover.credit, 120) },
+    days: days.map(function (d) {
+      var places = Array.isArray(d && d.places) ? d.places : [];
+      return {
+        date: /^\d{4}-\d{2}-\d{2}$/.test(String(d.date)) ? String(d.date) : '',
+        title: str_(d.title, 60),
+        places: places.filter(function () { return ++count <= MAX_PLACES; }).map(function (p) {
+          return {
+            id: /^[A-Za-z0-9_-]{1,40}$/.test(String(p.id)) ? String(p.id) : 'p' + Utilities.getUuid().slice(0, 8),
+            time: /^\d{1,2}:\d{2}$/.test(String(p.time || '')) ? String(p.time) : '',
+            kind: KINDS.indexOf(p.kind) >= 0 ? p.kind : 'sight',
+            name: str_(p.name, 80) || '이름 없는 장소',
+            localName: str_(p.localName, 80),
+            memo: str_(p.memo, 1000),
+            lat: num_(p.lat, -90, 90),
+            lng: num_(p.lng, -180, 180),
+            address: str_(p.address, 200),
+            details: (Array.isArray(p.details) ? p.details : []).slice(0, 20).map(function (x) {
+              return { label: str_(x && x.label, 40), value: str_(x && x.value, 300) };
+            }),
+            mapUrl: url_(p.mapUrl),
+            naverUrl: url_(p.naverUrl),
+            photo: ref_(p.photo),
+            photoCredit: str_(p.photoCredit, 120),
+            done: !!p.done,
+          };
+        }),
+      };
+    }),
+  };
+}
+
+function str_(v, max) {
+  var s = v == null ? '' : String(v);
+  // 시트 수식으로 해석되지 않게 막는다 (앞에 ' 를 붙이면 시트는 글자로만 저장)
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s.slice(0, max);
+}
+function num_(v, lo, hi) {
+  var n = Number(v);
+  return v === null || v === '' || v === undefined || !isFinite(n) || n < lo || n > hi ? null : n;
+}
+function url_(v) {
+  var s = String(v || '').trim();
+  return /^https:\/\/[^\s"'<>]{1,1500}$/.test(s) ? s : '';
+}
+function ref_(v) {
+  var s = String(v || '');
+  return /^drive:[A-Za-z0-9_-]{10,100}$/.test(s) ? s : '';
+}
+function bool_(v) {
+  return v === true || String(v).toUpperCase() === 'TRUE';
+}
+function dateStr_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return String(v || '');
+}
+function timeStr_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'HH:mm');
+  return String(v || '');
+}
+
+// ───────── 사진 ─────────
+function photoFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('PHOTO_FOLDER');
+  if (id) {
+    try {
+      var f = DriveApp.getFolderById(id);
+      if (!f.isTrashed()) return f;
+    } catch (e) { /* 지워졌으면 새로 만든다 */ }
+  }
+  var folder = DriveApp.createFolder(PHOTO_FOLDER);
+  props.setProperty('PHOTO_FOLDER', folder.getId());
+  return folder;
+}
+
+function savePhoto_(dataUrl) {
+  var m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) throw new Error('사진 형식이 맞지 않아요 (JPEG·PNG·WEBP).');
+  var bytes = Utilities.base64Decode(m[2]);
+  if (bytes.length > MAX_PHOTO_BYTES) throw new Error('사진이 너무 커요 (3MB 이하).');
+  var folder = photoFolder_();
+  var n = 0;
+  var it = folder.getFiles();
+  while (it.hasNext()) { it.next(); if (++n >= MAX_PHOTOS) throw new Error('사진이 너무 많아요. 안 쓰는 사진을 지워 주세요.'); }
+  var blob = Utilities.newBlob(bytes, 'image/' + m[1], 'photo-' + Date.now() + '.' + (m[1] === 'jpeg' ? 'jpg' : m[1]));
+  return 'drive:' + folder.createFile(blob).getId();
+}
+
+/** 사진 폴더 안의 파일만 돌려준다 (다른 드라이브 파일은 절대 읽지 않음). */
+function readPhoto_(ref) {
+  var r = ref_(ref);
+  if (!r) throw new Error('사진 주소가 맞지 않아요.');
+  var file = DriveApp.getFileById(r.slice(6));
+  var folderId = photoFolder_().getId();
+  var parents = file.getParents();
+  var inside = false;
+  while (parents.hasNext()) if (parents.next().getId() === folderId) inside = true;
+  if (!inside || file.isTrashed()) throw new Error('사진을 찾을 수 없어요.');
+  var blob = file.getBlob();
+  return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+}
+
+/** 일정에서 빠진 사진은 1시간 뒤 휴지통으로 (방금 올린 사진은 남김). */
+function trashUnusedPhotos_(t) {
+  var used = {};
+  if (t.cover.image) used[t.cover.image.slice(6)] = true;
+  t.days.forEach(function (d) { d.places.forEach(function (p) { if (p.photo) used[p.photo.slice(6)] = true; }); });
+  var cutoff = Date.now() - 60 * 60 * 1000;
+  var it = photoFolder_().getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (!used[f.getId()] && f.getDateCreated().getTime() < cutoff) f.setTrashed(true);
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
