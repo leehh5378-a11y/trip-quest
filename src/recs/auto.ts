@@ -119,6 +119,9 @@ export function buildAutoPlan(all: AutoRec[], o: PlanOptions, seed: number, regi
   }
   const styleScore = (r: AutoRec) => o.styles.reduce((s, st) => s + (r.tags.includes(st) ? 2 : 0), 0)
   const used = new Set<string>()
+  // 같은 체인(이름 첫 단어)·같은 음식 종류가 겹치지 않게
+  const brand = (r: AutoRec) => r.x.name.split(/\s+/)[0]
+  const brands = new Set<string>()
 
   return Array.from({ length: n }, (_, i) => {
     const area = order[i % order.length]
@@ -127,6 +130,7 @@ export function buildAutoPlan(all: AutoRec[], o: PlanOptions, seed: number, regi
     if (i === n - 1 && n > 1 && o.leaveMorning) steps = steps.filter((s) => ['morning', 'lunch'].includes(s))
     const places: Place[] = []
     let prev: { lat: number; lng: number } | null = null
+    const dayTypes = new Set<string>()
     let allDay = false // 테마파크처럼 하루를 다 쓰는 곳을 골랐으면 저녁까지 다른 볼거리는 안 넣음
     for (const key of steps) {
       const st = STEPS[key]
@@ -139,11 +143,15 @@ export function buildAutoPlan(all: AutoRec[], o: PlanOptions, seed: number, regi
         styleScore(r) +
         (key === 'afternoon2' && r.tags.includes('야경') ? 2 : 0) +
         (i === n - 1 && r.tags.includes('쇼핑') ? 1 : 0) +
+        (r.kind === 'food' && brands.has(brand(r)) ? -4 : 0) +
+        (r.kind === 'food' && dayTypes.has(r.x.type) ? -3 : 0) +
         jitter(r.x.id) -
         (prev ? Math.min(km(prev, pos(r)), 30) * 0.4 : 0)
       const best = cands.reduce((a, b) => (score(b) > score(a) ? b : a))
       if (score(best) < 0) continue
       used.add(best.x.id)
+      if (best.kind === 'food') brands.add(brand(best))
+      if (best.kind === 'food') dayTypes.add(best.x.type)
       if (has(best.x, /amusement_park|theme_park|water_park/)) allDay = true
       places.push({ ...extToPlace(best.x, region), time: i === 0 && o.arriveAfternoon && key === 'lunch' ? '13:00' : st.time })
       prev = pos(best)
