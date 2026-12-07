@@ -383,7 +383,7 @@ function popular_(region, cat) {
   if (!region) throw new Error('지역을 적어 주세요.');
   return cached_('pop|' + region + '|' + cat, function () {
     var places = placesSearch_(region + ' ' + (cat || '가볼 만한 곳'), 20).filter(function (x) {
-      return /일본|日本|Japan/.test(x.address);
+      return x.lat != null && x.lat > 24 && x.lat < 46 && x.lng > 122 && x.lng < 154; // 일본 안쪽만
     });
     var api = apis_();
     var counts = api.naver && places.length ? blogCounts_(places.map(function (x) { return x.name; }), region) : null;
