@@ -24,6 +24,8 @@ export interface ExtPlace {
   area?: string
   /** 네이버 블로그 맨 위 글 한 토막 */
   blogSnippet?: string
+  /** 개발용 가짜 응답(MOCK 배포 ID). 화면에 '개발용 예시'로 표시 */
+  mock?: boolean
 }
 
 const base = () => {
@@ -32,6 +34,8 @@ const base = () => {
 }
 
 async function get<T>(params: Record<string, string>): Promise<T> {
+  const id = readDeployId()
+  if (import.meta.env.DEV && id?.startsWith('MOCK')) return (await import('./devExt')).mockExt(params) as Promise<T>
   const url = base()
   if (!url) throw new Error('구글 시트에 연결해야 쓸 수 있어요.')
   const res = await fetch(url + '?' + new URLSearchParams(params), { redirect: 'follow' })

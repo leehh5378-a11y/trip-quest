@@ -3678,3 +3678,159 @@ html.kb-open .d2-bottom {
 .pick-row .btn {
   flex: none;
 }
+
+/* ───────── 05단계 · 장소 고르기 추천(임시 화면, 06에서 시안 G) ───────── */
+.budget {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1.5px dashed var(--line);
+  border-radius: var(--r-card);
+  background: var(--paper-3);
+}
+.budget b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.budget small {
+  color: var(--ink-2);
+}
+.cat-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 8px;
+}
+.cat-tabs .choice-btn {
+  min-height: 48px;
+  font-size: 14px;
+  white-space: normal;
+  word-break: keep-all;
+  text-align: center;
+}
+.ext-status {
+  min-height: 1.4em;
+  margin: 8px 2px 0;
+}
+.cand-list {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.cand {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: var(--r-card);
+  background: var(--paper-3);
+}
+.cand.is-on {
+  border-color: var(--vermilion);
+}
+.cand-list.is-blocked .cand {
+  background: var(--paper-2);
+}
+.cand-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.cand-name {
+  font-size: 17px;
+  line-height: 1.3;
+}
+.cand-area {
+  color: var(--ink-2);
+}
+.cand-why {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.cand-why {
+  color: var(--vermilion-dark);
+  font-weight: 700;
+}
+.cand-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.cand-src {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.src {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--paper-2);
+}
+.src-ours {
+  background: var(--vermilion-soft);
+  color: var(--vermilion-dark);
+}
+.src-g {
+  border: 1px solid var(--line);
+  background: var(--paper-3);
+}
+.src-n {
+  border: 1px solid #9fd3a8;
+  background: #eef8ef;
+}
+.cand-move,
+.cand-check,
+.cand-block {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.cand-move a {
+  color: var(--ink);
+  font-weight: 700;
+}
+.cand-check {
+  color: #8a5a00;
+}
+.cand-block {
+  color: var(--vermilion-dark);
+  font-weight: 700;
+}
+.cand .btn {
+  flex: none;
+  min-height: 44px;
+}
+.attrib {
+  margin: 4px 0 12px;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: right;
+}
+.manual-add {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0;
+}
+.manual-add label {
+  font-weight: 800;
+}
+.manual-add > div {
+  display: flex;
+  gap: 8px;
+}
+.manual-add input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+}
+.btn-wide {
+  width: 100%;
+  margin-bottom: 12px;
+}

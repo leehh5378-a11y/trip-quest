@@ -38,6 +38,17 @@ export interface DraftItem {
   venueId: string
   name: string
   stayMin?: number
+  /** 장소 고르기 분류·세부 분류(src/recs/cats.ts) */
+  cat?: 'see' | 'food' | 'cafe' | 'shop'
+  sub?: string
+  /** ours: 우리 장소 자료 / google: 구글 장소(venueId = 'g:<장소 ID>') / manual: 직접 추가 */
+  src?: 'ours' | 'google' | 'manual'
+  lat?: number
+  lng?: number
+  areaId?: string
+  address?: string
+  mapUrl?: string
+  memo?: string
 }
 export interface DraftDay {
   id: string
@@ -323,7 +334,20 @@ export function draftToTrip(d: Draft): Trip {
     // 장소 사전에 있는 곳이면 종류·대략 위치·메모를 함께(우리 자료)
     const places: Place[] = day.items.map((it) => {
       const s = spotById(it.venueId)?.spot
-      return { id: it.id, venueId: it.venueId, time: '', kind: s?.kind ?? 'sight', name: it.name, localName: s?.ja, memo: s?.note, lat: s?.lat, lng: s?.lng }
+      const kind: Place['kind'] = s?.kind ?? (it.cat === 'shop' ? 'shop' : it.cat === 'food' || it.cat === 'cafe' ? 'food' : 'sight')
+      return {
+        id: it.id,
+        venueId: it.venueId,
+        time: '',
+        kind,
+        name: it.name,
+        localName: s?.ja,
+        memo: it.memo || s?.note,
+        lat: s?.lat ?? it.lat,
+        lng: s?.lng ?? it.lng,
+        address: it.address,
+        mapUrl: it.mapUrl,
+      }
     })
     if (i === 0 && d.arrive.time)
       places.unshift({ id: `${day.id}-arrive`, time: d.arrive.time, kind: 'flight', name: `${name} 도착` })
