@@ -1076,7 +1076,8 @@ a {
 }
 .seg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 6px;
   margin: 4px 12px 0;
   padding: 4px;
@@ -1191,4 +1192,81 @@ a {
   font-size: 13px;
   color: #5a5480;
   font-weight: 700;
+}
+
+/* ── 인기 장소 · 실시간 확인 ── */
+.pop-search {
+  display: flex;
+  gap: 8px;
+}
+.pop-search .search {
+  flex: 1;
+  min-width: 0;
+}
+.pop-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.pop-stats small {
+  font-weight: 600;
+  color: #5a5480;
+}
+.pop-stats .open {
+  color: #138a68;
+}
+.pop-stats .shut {
+  color: #b23a22;
+}
+.badge-closed {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #b23a22;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+.rec.is-closed {
+  opacity: 0.6;
+}
+.link-btn {
+  margin-top: 6px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-weight: 800;
+  cursor: pointer;
+}
+.hours {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: #3a3466;
+}
+.live {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--paper-2);
+}
+.live .attribution {
+  display: block;
+  margin-top: 4px;
+  color: #6a6490;
+}
+.note.err {
+  color: #ffb4a3;
+}
+.card .note,
+.card .note.err {
+  margin: 8px 0 0;
+  color: #5a5480;
 }

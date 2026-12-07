@@ -4,6 +4,8 @@ import type { TripStore } from '../store'
 import { KINDS, kindInfo, type Kind, type Trip } from '../types'
 import { addDays, shortDate, toDateStr } from '../util'
 import SaveBadge from './SaveBadge'
+import Popular, { ExtStats, Hours } from './Popular'
+import { checkPlace, extReady, STATUS_KO, type ExtPlace } from '../ext'
 
 const PACES: { id: Pace; ko: string; sub: string }[] = [
   { id: 'relaxed', ko: '여유', sub: '하루 4곳' },
@@ -25,7 +27,7 @@ export default function Recs({
   onApplied: () => void
 }) {
   const recs = recsFor(trip.region || '후쿠오카')
-  const [tab, setTab] = useState<'plan' | 'browse'>(trip.days.some((d) => d.places.length) && !trip.isSample ? 'browse' : 'plan')
+  const [tab, setTab] = useState<'plan' | 'browse' | 'popular'>(!recs ? 'popular' : trip.days.some((d) => d.places.length) && !trip.isSample ? 'browse' : 'plan')
   const [msg, setMsg] = useState('')
   const flash = (s: string) => {
     setMsg(s)
@@ -85,6 +87,31 @@ export default function Recs({
     flash(`${day + 1}일차에 '${r.name}'을(를) 넣었어요. 시간은 편집에서 정해 주세요.`)
   }
 
+  // ── 실시간 확인 (구글 장소) ──
+  const [live, setLive] = useState<Record<string, ExtPlace | null | 'loading' | { error: string }>>({})
+  const check = async (id: string, q: string) => {
+    setLive((m) => ({ ...m, [id]: 'loading' }))
+    try {
+      const p = await checkPlace(q)
+      setLive((m) => ({ ...m, [id]: p }))
+    } catch (e) {
+      setLive((m) => ({ ...m, [id]: { error: e instanceof Error ? e.message : String(e) } }))
+    }
+  }
+
+  const daySelect = trip.days.length > 0 && (
+    <label className="field inline">
+      <span>넣을 날</span>
+      <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
+        {trip.days.map((d, i) => (
+          <option key={i} value={i}>
+            {i + 1}일차 {shortDate(d.date)} {d.title}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+
   return (
     <main className="recs screen">
       <header className="topbar">
@@ -100,21 +127,31 @@ export default function Recs({
         <SaveBadge store={store} />
       </header>
 
-      {!recs ? (
-        <section className="card panel">
-          <h2>아직 준비 중인 지역이에요</h2>
-          <p>지금은 후쿠오카 추천만 있어요. 편집에서 지역을 ‘후쿠오카’로 바꾸면 볼 수 있어요.</p>
-        </section>
-      ) : (
-        <>
-          <nav className="seg" role="tablist">
+      <nav className="seg" role="tablist">
+        {recs && (
+          <>
             <button role="tab" aria-selected={tab === 'plan'} className={tab === 'plan' ? 'is-on' : ''} onClick={() => setTab('plan')}>
-              추천 일정 만들기
+              일정 만들기
             </button>
             <button role="tab" aria-selected={tab === 'browse'} className={tab === 'browse' ? 'is-on' : ''} onClick={() => setTab('browse')}>
-              장소 둘러보기 ({recs.length})
+              현지 추천 ({recs.length})
             </button>
-          </nav>
+          </>
+        )}
+        <button role="tab" aria-selected={tab === 'popular'} className={tab === 'popular' ? 'is-on' : ''} onClick={() => setTab('popular')}>
+          🔥 인기 장소
+        </button>
+      </nav>
+
+      {tab === 'popular' && (
+        <>
+          {!recs && <p className="note">‘{trip.region || '이 지역'}’은 직접 고른 추천 목록이 아직 없어요. 구글·네이버 인기 장소로 찾아보세요.</p>}
+          <Popular store={store} trip={trip} day={day} flash={flash} daySelect={daySelect} />
+        </>
+      )}
+
+      {recs && (
+        <>
 
           {tab === 'plan' && (
             <>
@@ -230,18 +267,7 @@ export default function Recs({
                     </button>
                   ))}
                 </div>
-                {trip.days.length > 0 && (
-                  <label className="field inline">
-                    <span>넣을 날</span>
-                    <select value={day} onChange={(e) => setDay(Number(e.target.value))}>
-                      {trip.days.map((d, i) => (
-                        <option key={i} value={i}>
-                          {i + 1}일차 {shortDate(d.date)} {d.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
+                {daySelect}
               </section>
 
               {list.map((r) => {
@@ -264,7 +290,13 @@ export default function Recs({
                       ))}
                       <span>· 약 {r.stay >= 60 ? `${Math.round((r.stay / 60) * 10) / 10}시간` : `${r.stay}분`}</span>
                     </div>
+                    <LiveInfo v={live[r.id]} />
                     <div className="links">
+                      {extReady() && live[r.id] === undefined && (
+                        <button className="btn btn-sm btn-paper2" onClick={() => check(r.id, `${r.localName} ${r.area}`)}>
+                          🔎 실시간 확인
+                        </button>
+                      )}
                       <a className="btn btn-sm btn-paper2" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.localName)}`} target="_blank" rel="noopener noreferrer">
                         🗺 지도
                       </a>
@@ -287,5 +319,27 @@ export default function Recs({
         </div>
       )}
     </main>
+  )
+}
+
+function LiveInfo({ v }: { v: ExtPlace | null | 'loading' | { error: string } | undefined }) {
+  const [open, setOpen] = useState(false)
+  if (v === undefined) return null
+  if (v === 'loading') return <p className="note">구글에서 확인하는 중…</p>
+  if (v === null) return <p className="note">구글에서 찾지 못했어요. 지도 링크로 확인해 주세요.</p>
+  if ('error' in v) return <p className="note err">⚠ {v.error}</p>
+  const closed = STATUS_KO[v.status]
+  return (
+    <div className="live">
+      {closed && <span className="badge-closed">{closed}</span>}
+      <ExtStats p={v} />
+      {v.hours.length > 0 && (
+        <button className="link-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
+          🕒 영업시간 {open ? '접기' : '보기'}
+        </button>
+      )}
+      {open && <Hours hours={v.hours} />}
+      <small className="attribution">Google Maps 기준 · {v.name}</small>
+    </div>
   )
 }

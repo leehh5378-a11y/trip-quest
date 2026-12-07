@@ -30,6 +30,9 @@ function doGet(e) {
     var p = (e && e.parameter) || {};
     if (p.action === 'version') return json_({ version: getVersion_() });
     if (p.action === 'photo') return json_({ data: readPhoto_(p.ref) });
+    if (p.action === 'apis') return json_(apis_());
+    if (p.action === 'popular') return json_(popular_(p.region, p.cat));
+    if (p.action === 'check') return json_({ place: check_(p.q) });
     return json_({ trip: readTrip_(), version: getVersion_() });
   } catch (err) {
     return json_({ error: String(err.message || err) });
@@ -328,6 +331,157 @@ function trashUnusedPhotos_(t) {
     var f = it.next();
     if (!used[f.getId()] && f.getDateCreated().getTime() < cutoff) f.setTrashed(true);
   }
+}
+
+// ───────── 바깥 정보: 구글 장소(Places API New) · 네이버 블로그 검색(NAVER API HUB) ─────────
+// 키는 코드에 넣지 않는다. [프로젝트 설정 → 스크립트 속성]에 직접 넣는다.
+//   GOOGLE_PLACES_KEY            구글 Places API (New) 키
+//   NAVER_HUB_ID, NAVER_HUB_SECRET  NAVER API HUB 검색 API 키
+//   GOOGLE_DAILY_LIMIT (선택, 기본 150)  NAVER_DAILY_LIMIT (선택, 기본 3000)
+// 링크를 아는 누구나 부를 수 있으므로 하루 한도를 넘으면 멈춘다 (요금 폭탄 방지).
+var PLACE_FIELDS = [
+  'places.id', 'places.displayName', 'places.formattedAddress', 'places.location',
+  'places.rating', 'places.userRatingCount', 'places.primaryType', 'places.primaryTypeDisplayName',
+  'places.types', 'places.businessStatus', 'places.googleMapsUri',
+  'places.currentOpeningHours.openNow', 'places.regularOpeningHours.weekdayDescriptions',
+].join(',');
+var EXT_CACHE_SEC = 6 * 60 * 60; // 6시간만 잠깐 보관
+
+/** 처음 한 번 편집기에서 실행: 바깥 연결 권한 승인 + 키가 맞는지 확인. */
+function setupApis() {
+  var s = apis_();
+  Logger.log('구글 키: ' + (s.google ? '있음' : '없음') + ' / 네이버 키: ' + (s.naver ? '있음' : '없음'));
+  if (s.google) Logger.log('구글 확인: ' + JSON.stringify(placesSearch_('후쿠오카 캐널시티', 1)[0] || '결과 없음').slice(0, 200));
+  if (s.naver) Logger.log('네이버 확인: 블로그 ' + JSON.stringify(blogCounts_(['캐널시티'], '후쿠오카')));
+}
+
+function apis_() {
+  var p = PropertiesService.getScriptProperties();
+  return { google: !!p.getProperty('GOOGLE_PLACES_KEY'), naver: !!(p.getProperty('NAVER_HUB_ID') && p.getProperty('NAVER_HUB_SECRET')) };
+}
+
+function popular_(region, cat) {
+  region = word_(region, 20);
+  cat = word_(cat, 20);
+  if (!region) throw new Error('지역을 적어 주세요.');
+  return cached_('pop|' + region + '|' + cat, function () {
+    var places = placesSearch_(region + ' ' + (cat || '가볼 만한 곳'), 20).filter(function (x) {
+      return /일본|日本|Japan/.test(x.address);
+    });
+    var api = apis_();
+    var counts = api.naver && places.length ? blogCounts_(places.map(function (x) { return x.name; }), region) : null;
+    places.forEach(function (x, i) { x.blog = counts ? counts[i] : null; });
+    return { items: places, naver: !!counts };
+  });
+}
+
+function check_(q) {
+  q = word_(q, 60);
+  if (!q) throw new Error('장소 이름이 비어 있어요.');
+  return cached_('chk|' + q, function () { return placesSearch_(q, 1)[0] || null; });
+}
+
+function placesSearch_(query, size) {
+  var key = PropertiesService.getScriptProperties().getProperty('GOOGLE_PLACES_KEY');
+  if (!key) throw new Error('구글 장소 키가 아직 연결되지 않았어요.');
+  quota_('G', 1, 'GOOGLE_DAILY_LIMIT', 150);
+  var res = UrlFetchApp.fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': PLACE_FIELDS },
+    payload: JSON.stringify({ textQuery: query, languageCode: 'ko', regionCode: 'JP', pageSize: size }),
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) {
+    Logger.log(res.getContentText().slice(0, 500));
+    throw new Error('구글 장소 조회 실패 (' + res.getResponseCode() + ')');
+  }
+  return (JSON.parse(res.getContentText()).places || []).map(function (p) {
+    return {
+      id: p.id,
+      name: (p.displayName && p.displayName.text) || '',
+      address: p.formattedAddress || '',
+      lat: p.location ? p.location.latitude : null,
+      lng: p.location ? p.location.longitude : null,
+      rating: p.rating || null,
+      reviews: p.userRatingCount || 0,
+      type: p.primaryType || '',
+      typeKo: (p.primaryTypeDisplayName && p.primaryTypeDisplayName.text) || '',
+      types: p.types || [],
+      status: p.businessStatus || '',
+      openNow: p.currentOpeningHours ? !!p.currentOpeningHours.openNow : null,
+      hours: (p.regularOpeningHours && p.regularOpeningHours.weekdayDescriptions) || [],
+      mapsUri: p.googleMapsUri || '',
+    };
+  });
+}
+
+/** 한국어 블로그에서 '"장소 이름" 지역'이 몇 건 나오는지 (본문은 가져오지 않음, 전체 건수만). */
+function blogCounts_(names, region) {
+  var p = PropertiesService.getScriptProperties();
+  var id = p.getProperty('NAVER_HUB_ID');
+  var secret = p.getProperty('NAVER_HUB_SECRET');
+  var cache = CacheService.getScriptCache();
+  var out = names.map(function () { return null; });
+  var todo = [];
+  names.forEach(function (n, i) {
+    var short = String(n).replace(/\(.*?\)|（.*?）/g, '').replace(/\s+\S*점$/, '').trim();
+    var hit = cache.get(hash_('blog|' + short + '|' + region));
+    if (hit !== null) out[i] = Number(hit);
+    else if (short) todo.push({ i: i, short: short });
+  });
+  if (!todo.length) return out;
+  quota_('N', todo.length, 'NAVER_DAILY_LIMIT', 3000);
+  var reqs = todo.map(function (t) {
+    return {
+      url: 'https://naverapihub.apigw.ntruss.com/search/v1/blog?display=1&query=' + encodeURIComponent('"' + t.short + '" ' + region),
+      headers: { 'X-NCP-APIGW-API-KEY-ID': id, 'X-NCP-APIGW-API-KEY': secret },
+      muteHttpExceptions: true,
+    };
+  });
+  UrlFetchApp.fetchAll(reqs).forEach(function (res, k) {
+    if (res.getResponseCode() !== 200) { Logger.log('네이버 ' + res.getResponseCode() + ' ' + res.getContentText().slice(0, 200)); return; }
+    var total = Number(JSON.parse(res.getContentText()).total) || 0;
+    out[todo[k].i] = total;
+    cache.put(hash_('blog|' + todo[k].short + '|' + region), String(total), EXT_CACHE_SEC);
+  });
+  return out;
+}
+
+function quota_(name, n, prop, def) {
+  var props = PropertiesService.getScriptProperties();
+  var max = Number(props.getProperty(prop) || def);
+  var key = 'USE_' + name + '_' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyyMMdd');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) throw new Error('잠시 뒤 다시 시도해 주세요.');
+  try {
+    var used = Number(props.getProperty(key) || 0);
+    if (used + n > max) throw new Error('오늘 ' + (name === 'G' ? '구글' : '네이버') + ' 조회 한도(' + max + ')를 다 썼어요. 내일 다시 해 주세요.');
+    if (!used) props.getKeys().forEach(function (k) { if (k.indexOf('USE_' + name + '_') === 0 && k !== key) props.deleteProperty(k); });
+    props.setProperty(key, String(used + n));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function cached_(key, fn) {
+  var cache = CacheService.getScriptCache();
+  var h = hash_(key);
+  var hit = cache.get(h);
+  if (hit) return JSON.parse(hit);
+  var v = fn();
+  var s = JSON.stringify(v);
+  if (s.length < 90000) cache.put(h, s, EXT_CACHE_SEC);
+  return v;
+}
+
+function hash_(s) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8));
+}
+
+/** 검색어: 글자·숫자·공백·몇 가지 기호만 */
+function word_(v, max) {
+  return String(v || '').replace(/[^\p{L}\p{N}\s·・&'\-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 function json_(obj) {
