@@ -7,6 +7,8 @@ import { memStorage } from './memStorage'
 import { firstOpen, todayIndex } from '../util'
 import { candToPlace, compareCands, replacePlace, skipPlace } from '../recs/replace'
 import type { Cand } from '../recs/engine'
+import { designOf, stampBook, toggleStamp } from '../stamps'
+import { earned, newBadges, stats } from '../game'
 import type { Place, Trip } from '../types'
 
 const DEP = 'AKfycbTEST_deploy_id_0123456789'
@@ -276,5 +278,69 @@ describe('09 장소 바꾸기·건너뛰기', () => {
       from: null, next: null, cat: 'food', date: '', startMin: null, transport: 'transit', exclude: new Set(), excludePos: [{ lat: 26.3155, lng: 127.7539 }],
     })
     expect(same.map((r) => r.c.id)).toEqual(['near'])
+  })
+})
+
+describe('10 도장 기록·배지', () => {
+  const mk = (): Trip =>
+    ({
+      id: 't1',
+      title: 't',
+      days: [
+        { id: 'd1', date: '2027-01-10', title: '', places: [
+          { id: 'a', name: '나하 공항', kind: 'flight', time: '13:00' },
+          { id: 'b', name: '류야 라멘', kind: 'food', time: '18:00' },
+        ] },
+        { id: 'd2', date: '2027-01-11', title: '', places: [{ id: 'c', name: '국제거리', kind: 'shop', time: '10:00' }, { id: 'e', name: '선셋비치', kind: 'sight', time: '' }] },
+      ],
+    }) as unknown as Trip
+  const at = new Date('2027-01-10T19:30:00')
+  it('0 → 1 → 3개, 같은 장소를 다시 찍어도 기록 하나(이중 보상 없음)', () => {
+    let t = mk()
+    expect(stampBook(t)).toMatchObject({ got: 0, total: 4 })
+    const before = t
+    t = toggleStamp(t, 'b', true, at)
+    expect(newBadges(before, t).map((b) => b.id)).toContain('first')
+    const again = toggleStamp(t, 'b', true, at)
+    expect(again.stamps).toHaveLength(1)
+    expect(newBadges(t, again)).toHaveLength(0)
+    t = toggleStamp(toggleStamp(t, 'a', true, at), 'c', true, at)
+    const b = stampBook(t)
+    expect(b).toMatchObject({ got: 3, total: 4 })
+    expect(b.entries[0]).toMatchObject({ name: '류야 라멘', design: 'ramen', date: '2027-01-10', visited: true })
+    expect(stats(t).stamps).toBe(3)
+  })
+  it('찍은 장소를 지우거나 바꿔도 도장은 남고, 안 간 곳을 바꾸면 빈 칸만 바뀜', () => {
+    let t = toggleStamp(mk(), 'b', true, at)
+    t = { ...t, days: t.days.map((d) => ({ ...d, places: d.places.filter((p) => p.id !== 'b') })) }
+    let b = stampBook(t)
+    expect(b.got).toBe(1)
+    expect(b.entries[0]).toMatchObject({ name: '류야 라멘', day: undefined })
+    t = { ...t, days: t.days.map((d) => ({ ...d, places: d.places.map((p) => (p.id === 'e' ? { ...p, id: 'e2', name: '만좌모' } : p)) })) }
+    b = stampBook(t)
+    expect(b.total).toBe(4)
+    expect(b.entries.map((e) => e.name)).toContain('만좌모')
+    expect(b.entries.map((e) => e.name)).not.toContain('선셋비치')
+  })
+  it('예전 done 은 받은 것으로 보되 날짜를 만들지 않음. 건너뛴 곳은 분모에서 빠짐', () => {
+    const t = mk()
+    t.days[0].places[1].done = true
+    t.days[1].places[1].skipped = true
+    const b = stampBook(t)
+    expect(b).toMatchObject({ got: 1, total: 3 })
+    expect(b.entries.find((e) => e.legacy)?.date).toBeUndefined()
+  })
+  it('시간 배지는 날인 시각 기준, 도장 취소하면 기록도 빠짐', () => {
+    let t = toggleStamp(mk(), 'b', true, new Date('2027-01-10T21:00:00'))
+    expect(earned(stats(t)).map((x) => x.id)).toContain('night')
+    t = toggleStamp(t, 'b', false)
+    expect(t.stamps).toHaveLength(0)
+    expect(stats(t).stamps).toBe(0)
+  })
+  it('기본 도안', () => {
+    expect(designOf({ kind: 'sight', name: '슈리성' })).toBe('history')
+    expect(designOf({ kind: 'sight', name: '선셋비치' })).toBe('nature')
+    expect(designOf({ kind: 'food', name: '블루씰 아이스크림' })).toBe('cafe')
+    expect(designOf({ kind: 'stay', name: '호텔' })).toBe('stay')
   })
 })

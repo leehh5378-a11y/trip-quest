@@ -1,3 +1,4 @@
+import { stampBook } from './stamps'
 import type { Place, Trip } from './types'
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토']
@@ -35,10 +36,9 @@ export function renumberDates(t: Trip, start = t.days[0]?.date): Trip {
   return { ...t, days: t.days.map((d, i) => ({ ...d, date: addDays(s, i) })) }
 }
 
+/** 도장 진행(도장책과 같은 기준: 받은 도장 기록 + 지금 일정의 안 간 곳) */
 export function progress(t: Trip) {
-  let done = 0
-  let total = 0
-  t.days.forEach((d) => d.places.forEach((p) => (total++, p.done && done++)))
+  const { got: done, total } = stampBook(t)
   return { done, total, pct: total ? Math.round((done / total) * 100) : 0 }
 }
 

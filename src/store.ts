@@ -3,7 +3,7 @@ import { localBackend, sheetBackend, type Backend } from './api'
 import type { TripMeta } from './library'
 import { normalizeTrip } from './normalize'
 import { sampleTrip } from './sample'
-import type { Day, Place, Trip } from './types'
+import type { Day, Place, Stamp, Trip } from './types'
 
 export type SaveState = 'loading' | 'saved' | 'saving' | 'pending' | 'offline' | 'error'
 
@@ -56,6 +56,12 @@ export function mergeList<T extends { id: string }>(base: T[] = [], ours: T[] = 
   return out
 }
 
+function mergeStamps(base: Stamp[] = [], ours: Stamp[] = [], theirs: Stamp[] = []): Stamp[] | undefined {
+  const key = (l: Stamp[]) => l.map((x) => ({ ...x, id: x.placeId }))
+  const out = mergeList(key(base), key(ours), key(theirs)).map(({ id: _id, ...x }) => x as Stamp)
+  return out.length || ours.length || theirs.length ? out : undefined
+}
+
 export function mergeTrips(base: Trip, ours: Trip, theirs: Trip): Trip {
   const pick = <K extends keyof Trip>(k: K) => (same(ours[k], base[k]) ? theirs[k] : ours[k])
   const shape = (t: Trip) => t.days.map((d) => [d.date, d.title, d.places.map((p) => p.id)])
@@ -100,6 +106,8 @@ export function mergeTrips(base: Trip, ours: Trip, theirs: Trip): Trip {
     expenses: mergeList(base.expenses, ours.expenses, theirs.expenses),
     checklist: mergeList(base.checklist, ours.checklist, theirs.checklist),
     vouchers: mergeList(base.vouchers, ours.vouchers, theirs.vouchers),
+    // 도장 기록은 방문 항목(placeId)마다 하나. 양쪽에서 찍은 도장은 둘 다 남는다
+    stamps: mergeStamps(base.stamps, ours.stamps, theirs.stamps),
     rate: pick('rate'),
     budget: pick('budget'),
     title: pick('title'),

@@ -8,6 +8,7 @@ import { VoucherFileView } from './Bag'
 import MapView from './MapView'
 import ReplaceSheet from './ReplaceSheet'
 import { replacePlace, skipPlace } from '../recs/replace'
+import { toggleStamp } from '../stamps'
 import Photo from './Photo'
 import SaveBadge from './SaveBadge'
 
@@ -62,6 +63,7 @@ export default function Stage({
   const [replaceId, setReplaceId] = useState('')
   const [toast, setToast] = useState<{ text: string; t: number } | null>(null)
   const rows = useRef(new Map<string, HTMLLIElement>())
+  const lastStamp = useRef({ id: '', t: 0 })
   useBackLayer(cleared, () => setCleared(false))
   useBackLayer(badges.length > 0 && !cleared, () => setBadges([]))
   useBackLayer(bigMap, () => setBigMap(false))
@@ -89,10 +91,11 @@ export default function Stage({
 
   const toggleDone = (x: Place, i: number) => {
     const next = !x.done
-    const mark = (t: Trip): Trip => ({
-      ...t,
-      days: t.days.map((dd, k) => (k !== day ? dd : { ...dd, places: dd.places.map((y) => (y.id === x.id ? { ...y, done: next, skipped: next ? false : y.skipped } : y)) })),
-    })
+    // 연타 막기: 같은 장소를 0.8초 안에 다시 누르면 무시(찍자마자 취소되지 않게)
+    const now = Date.now()
+    if (lastStamp.current.id === x.id && now - lastStamp.current.t < 800) return
+    lastStamp.current = { id: x.id, t: now }
+    const mark = (t: Trip): Trip => toggleStamp(t, x.id, next, new Date(now), store.meta.id)
     store.update(mark)
     if (next) {
       const nb = newBadges(trip, mark(trip))

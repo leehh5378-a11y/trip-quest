@@ -4842,3 +4842,162 @@ html.kb-open .d2-bottom {
   margin: 0 0 8px;
   font-size: 14px;
 }
+
+/* 10 · 도장책(시안 J) */
+.btn-teal {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #fff;
+}
+.btn-wide {
+  width: 100%;
+}
+.book {
+  background: var(--paper) linear-gradient(90deg, transparent 10px, rgba(201, 69, 44, 0.5) 10px, rgba(201, 69, 44, 0.5) 12px, transparent 12px) no-repeat;
+}
+.bk-head {
+  position: relative;
+  padding: 10px 20px 4px;
+  text-align: center;
+}
+.bk-head h2 {
+  margin: 0;
+  font-size: 24px;
+}
+.bk-head p {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+}
+.bk-deco {
+  position: absolute;
+  right: 6px;
+  top: 0;
+  width: 72px;
+  opacity: 0.8;
+  pointer-events: none;
+}
+.bk-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 8px 16px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.bk-tabs button {
+  min-height: 46px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.bk-tabs button.is-on {
+  border-bottom-color: var(--teal);
+  color: var(--teal);
+  font-weight: 800;
+}
+.bk-stamps {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 20px;
+}
+.bk-count {
+  margin: 0;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+}
+.bk-count b {
+  color: var(--vermilion);
+}
+.bk-guide {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #e3eee9;
+  text-align: center;
+}
+.bk-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+.bk-cell {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: none;
+  color: var(--ink-2);
+  text-align: center;
+}
+.bk-cell.is-on {
+  color: var(--ink);
+}
+.bk-art {
+  width: min(140px, 38vw);
+  aspect-ratio: 1;
+}
+.bk-cell:not(.is-on) .bk-art {
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.9));
+}
+.bk-name {
+  font-weight: 800;
+  line-height: 1.3;
+}
+.bk-cell small {
+  font-size: 12px;
+}
+.bk-gone {
+  color: var(--vermilion-dark);
+}
+.bk-recent {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  background: none;
+  text-align: left;
+  color: var(--ink);
+}
+.bk-recent > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 2px solid var(--vermilion);
+  border-radius: 50%;
+  font-size: 26px;
+}
+.bk-recent small {
+  display: block;
+  color: var(--ink-2);
+}
+.bk-days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bk-days li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.gbadge-on {
+  color: var(--teal);
+  font-weight: 700;
+}
+.bk-rec {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}

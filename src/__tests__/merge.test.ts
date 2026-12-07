@@ -28,3 +28,14 @@ describe('공유 여행 병합(새 ID 형식)', () => {
     expect(j(n(mergeTrips(base, base, n(raw))))).toMatchObject(j(base))
   })
 })
+
+describe('도장 기록 합치기', () => {
+  it('두 기기에서 찍은 도장은 둘 다 남고 같은 장소는 하나', () => {
+    const base = n(sampleTrip())
+    const st = (placeId: string) => ({ placeId, tripId: 't', name: placeId, kind: 'sight' as const, at: '2027-01-10T10:00:00Z', date: '2027-01-10' })
+    const ours = { ...base, stamps: [st('a'), st('b')] }
+    const theirs = { ...base, stamps: [st('b'), st('c')] }
+    const m = mergeTrips(base, ours, theirs)
+    expect(m.stamps?.map((x) => x.placeId).sort()).toEqual(['a', 'b', 'c'])
+  })
+})

@@ -1,15 +1,12 @@
 import { earned, level, stats } from './game'
-import { kindInfo, type Trip } from './types'
+import type { Trip } from './types'
+import { regionById } from './regions'
+import { stampBook, stampDate } from './stamps'
+import { stampUrl } from './stampArt'
 import { dateRange } from './util'
 
-/** 여행 결과 카드(1080×1350 PNG). 화면에 있는 정보만 그린다(사진은 넣지 않음: 드라이브 권한·용량). */
 const FONT = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif'
-const C = { ink: '#1B1640', ink2: '#2A2360', ink3: '#4A4290', paper: '#FFF8EC', paper2: '#F3E9D6', coral: '#FF6B4A', gold: '#FFC83D', mint: '#2EC99E' }
-
-function round(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  g.beginPath()
-  g.roundRect(x, y, w, h, r)
-}
+const P = { paper: '#fbf5eb', ink: '#221d18', ink2: '#6a5d52', line: '#d8ccb8', red: '#c9452c', teal: '#0f5e4e' }
 
 function wrap(g: CanvasRenderingContext2D, text: string, max: number, lines = 2) {
   const out: string[] = []
@@ -25,6 +22,15 @@ function wrap(g: CanvasRenderingContext2D, text: string, max: number, lines = 2)
   return out
 }
 
+const loadImg = (src: string) =>
+  new Promise<HTMLImageElement | null>((res) => {
+    const im = new Image()
+    im.onload = () => res(im)
+    im.onerror = () => res(null)
+    im.src = src
+  })
+
+/** 여행 카드: 종이 엽서(1080×1350). 도시·날짜·모은 도장·성과. 사진은 넣지 않음 */
 export async function drawCard(trip: Trip): Promise<Blob> {
   const W = 1080
   const H = 1350
@@ -35,117 +41,117 @@ export async function drawCard(trip: Trip): Promise<Blob> {
   const s = stats(trip)
   const lv = level(s)
   const badges = earned(s)
+  const book = stampBook(trip)
+  const region = regionById(trip.regionId)
 
-  // 밤하늘
-  g.fillStyle = C.ink
+  // 종이 + 테두리
+  g.fillStyle = P.paper
   g.fillRect(0, 0, W, H)
-  let seed = trip.title.length + 7
+  let seed = trip.title.length + 11
   const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280)
-  g.fillStyle = 'rgba(255,248,236,0.5)'
-  for (let i = 0; i < 70; i++) {
-    g.beginPath()
-    g.arc(rnd() * W, rnd() * 420, rnd() * 2.4 + 0.6, 0, Math.PI * 2)
-    g.fill()
-  }
+  g.fillStyle = 'rgba(106,93,82,0.06)'
+  for (let i = 0; i < 900; i++) g.fillRect(rnd() * W, rnd() * H, 2, 2)
+  g.strokeStyle = P.red
+  g.lineWidth = 6
+  g.strokeRect(36, 36, W - 72, H - 72)
+  g.lineWidth = 2
+  g.strokeRect(50, 50, W - 100, H - 100)
 
   // 머리
-  g.fillStyle = C.gold
-  g.font = `800 34px ${FONT}`
-  g.fillText('★ 여행 퀘스트 · 모험 기록', 72, 110)
-  g.fillStyle = '#FFFFFF'
-  g.font = `800 76px ${FONT}`
-  const tl = wrap(g, trip.title || '나의 여행', W - 144)
-  tl.forEach((l, i) => g.fillText(l, 72, 210 + i * 90))
-  let y = 210 + tl.length * 90 - 20
-  g.fillStyle = '#D6D0FF'
-  g.font = `600 34px ${FONT}`
-  g.fillText([trip.region && `📍 ${trip.region}`, dateRange(trip)].filter(Boolean).join('  ·  '), 72, y)
+  g.fillStyle = P.ink2
+  g.font = `700 28px ${FONT}`
+  g.fillText('POST CARD · 여행 퀘스트', 90, 120)
+  g.fillStyle = P.ink
+  g.font = `800 84px ${FONT}`
+  const tl = wrap(g, trip.title || region?.ko || '나의 여행', W - 180)
+  tl.forEach((l, i) => g.fillText(l, 90, 220 + i * 96))
+  let y = 220 + (tl.length - 1) * 96 + 60
+  g.fillStyle = P.teal
+  g.font = `700 34px ${FONT}`
+  g.fillText([region ? `${region.ko} ${region.en.toUpperCase()}` : trip.region, dateRange(trip)].filter(Boolean).join('  ·  '), 90, y)
+  y += 40
+  g.strokeStyle = P.line
+  g.lineWidth = 2
+  g.beginPath()
+  g.moveTo(90, y)
+  g.lineTo(W - 90, y)
+  g.stroke()
   y += 50
 
-  // 숫자 세 칸
-  const box = (x: number, label: string, value: string, color: string) => {
-    round(g, x, y, 296, 190, 28)
-    g.fillStyle = C.paper
-    g.fill()
-    g.fillStyle = color
-    g.font = `800 72px ${FONT}`
-    g.fillText(value, x + 30, y + 110)
-    g.fillStyle = C.ink3
-    g.font = `700 30px ${FONT}`
-    g.fillText(label, x + 30, y + 160)
-  }
-  box(72, '찍은 도장', `${s.stamps}/${s.total}`, C.coral)
-  box(392, '도장 사이 이동', `${s.km}km`, C.mint)
-  box(712, '얻은 배지', `${badges.length}개`, '#C98A00')
-  y += 250
-
-  // 레벨
-  g.fillStyle = '#FFFFFF'
-  g.font = `800 44px ${FONT}`
-  g.fillText(`LV.${lv.lv} ${lv.name}`, 72, y)
-  g.fillStyle = C.gold
-  g.font = `700 30px ${FONT}`
-  const xpText = `${lv.xp} XP`
-  g.fillText(xpText, W - 72 - g.measureText(xpText).width, y)
-  y += 30
-  round(g, 72, y, W - 144, 26, 13)
-  g.fillStyle = C.ink2
-  g.fill()
-  round(g, 72, y, Math.max(26, ((W - 144) * lv.pct) / 100), 26, 13)
-  g.fillStyle = C.gold
-  g.fill()
-  y += 90
-
-  // 배지
-  g.fillStyle = '#FFFFFF'
+  // 도장(받은 것 먼저, 최대 12칸)
+  const got = book.entries.filter((e) => e.visited)
+  // 받은 도장 먼저, 남는 칸은 아직 안 간 곳(음각)으로 채운다
+  const ROW = 280
+  const maxRows = Math.max(1, Math.floor((H - 370 - (y + 30)) / ROW))
+  const pool = [...got, ...book.entries.filter((e) => !e.visited)]
+  const show = pool.slice(0, maxRows * 3)
+  g.fillStyle = P.ink
   g.font = `800 36px ${FONT}`
-  g.fillText('배지', 72, y)
+  g.fillText(got.length ? `모은 도장 ${book.got} / ${book.total}` : `앞으로 모을 도장 ${book.total}`, 90, y)
   y += 30
-  if (!badges.length) {
-    g.fillStyle = '#BDB6EF'
-    g.font = `600 30px ${FONT}`
-    g.fillText('아직 없어요. 첫 도장을 찍어 보세요!', 72, y + 50)
-    y += 90
-  } else {
-    badges.slice(0, 14).forEach((b, i) => {
-      const bx = 72 + (i % 7) * 134
-      const by = y + Math.floor(i / 7) * 134
-      g.beginPath()
-      g.arc(bx + 56, by + 56, 56, 0, Math.PI * 2)
-      g.fillStyle = C.gold
-      g.fill()
-      g.font = `60px ${FONT}`
-      g.textAlign = 'center'
-      g.fillText(b.icon, bx + 56, by + 78)
-      g.textAlign = 'left'
-    })
-    y += Math.ceil(Math.min(badges.length, 14) / 7) * 134 + 20
+  const cols = 3
+  const cw = (W - 180) / cols
+  const imgs = await Promise.all(show.map((e) => loadImg(stampUrl(e.design, e.visited, e.design === 'flight' ? region?.en : undefined))))
+  show.forEach((e, i) => {
+    const cx = 90 + (i % cols) * cw + cw / 2
+    const cy = y + Math.floor(i / cols) * ROW + 130
+    const im = imgs[i]
+    if (im) {
+      g.save()
+      g.translate(cx, cy)
+      if (e.visited) g.rotate((((i * 37) % 11) - 5) * (Math.PI / 180))
+      g.drawImage(im, -105, -105, 210, 210)
+      g.restore()
+    }
+    g.fillStyle = e.visited ? P.ink : P.ink2
+    g.font = `700 28px ${FONT}`
+    g.textAlign = 'center'
+    g.fillText(wrap(g, e.name, cw - 16, 1)[0] ?? '', cx, cy + 140)
+    if (e.visited && e.date) {
+      g.fillStyle = P.ink2
+      g.font = `600 20px ${FONT}`
+      g.fillText(stampDate(e), cx, cy + 166)
+    }
+    g.textAlign = 'left'
+  })
+  y += Math.ceil(Math.max(1, show.length) / cols) * ROW + 20
+  if (pool.length > show.length) {
+    g.fillStyle = P.ink2
+    g.font = `600 26px ${FONT}`
+    g.textAlign = 'right'
+    g.fillText(`외 ${pool.length - show.length}곳`, W - 90, y + 10)
+    g.textAlign = 'left'
+    y += 30
   }
 
-  // 찍은 도장 목록 (남는 자리엔 남은 퀘스트를 흐리게)
-  const all = trip.days.flatMap((d) => d.places)
-  const list = [...all.filter((p) => p.done), ...all.filter((p) => !p.done)]
-  if (list.length && y < H - 200) {
-    const nDone = all.filter((p) => p.done).length
-    g.fillStyle = '#FFFFFF'
-    g.font = `800 36px ${FONT}`
-    g.fillText(nDone ? '찍은 도장' : '앞으로의 퀘스트', 72, y + 20)
-    y += 50
-    g.font = `600 30px ${FONT}`
-    const rows = Math.floor((H - 110 - y) / 48)
-    list.slice(0, rows * 2).forEach((p, i) => {
-      const x = 72 + (i % 2) * 468
-      const yy = y + Math.floor(i / 2) * 48 + 30
-      g.fillStyle = p.done ? C.paper : '#7A73B8'
-      const name = wrap(g, `${p.done ? kindInfo(p.kind).icon : '○'} ${p.name}`, 440, 1)[0]
-      g.fillText(name, x, yy)
-    })
+  // 성과
+  const bottom = H - 300
+  y = Math.max(y, bottom - 10)
+  g.strokeStyle = P.line
+  g.beginPath()
+  g.moveTo(90, y)
+  g.lineTo(W - 90, y)
+  g.stroke()
+  y += 60
+  const cell = (x: number, v: string, label: string) => {
+    g.fillStyle = P.red
+    g.font = `800 56px ${FONT}`
+    g.fillText(v, x, y)
+    g.fillStyle = P.ink2
+    g.font = `700 26px ${FONT}`
+    g.fillText(label, x, y + 40)
   }
-
-  // 바닥
-  g.fillStyle = C.ink3
+  cell(90, `${book.got}개`, '받은 도장')
+  cell(390, `${s.km}km`, '도장 사이 이동')
+  cell(690, `${badges.length}개`, '얻은 배지')
+  y += 100
+  g.fillStyle = P.ink
+  g.font = `700 28px ${FONT}`
+  const names = badges.map((b) => `${b.icon} ${b.name}`).join('  ')
+  g.fillText(wrap(g, names || '첫 배지를 기다리는 중', W - 180, 1)[0] ?? '', 90, y)
+  g.fillStyle = P.teal
   g.font = `700 26px ${FONT}`
-  g.fillText('여행 퀘스트', 72, H - 50)
+  g.fillText(`LV.${lv.lv} ${lv.name} · ${lv.xp} XP`, 90, H - 80)
 
   return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('이미지를 만들지 못했어요.'))), 'image/png'))
 }

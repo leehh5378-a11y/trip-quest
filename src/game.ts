@@ -1,5 +1,6 @@
 import type { Place, Trip } from './types'
 import { hasPos } from './util'
+import { stampBook } from './stamps'
 
 /** 게임 요소: 모두 일정 데이터(도장·시간·사진)에서 계산한다. 따로 저장하지 않는다. */
 export interface Stats {
@@ -24,19 +25,28 @@ const dist = (a: Place, b: Place) => {
   const dy = (a.lat! - b.lat!) * 111
   return Math.hypot(dx, dy)
 }
-const named = (p: Place, re: RegExp) => re.test(`${p.name} ${p.localName ?? ''} ${p.memo ?? ''}`)
+const named = (p: Pick<Place, 'name' | 'localName' | 'memo'>, re: RegExp) => re.test(`${p.name} ${p.localName ?? ''} ${p.memo ?? ''}`)
 
+/** 날인 시각(기기 시간) HH:MM. 예전 기록은 일정 시각 */
+const hhmm = (iso?: string) => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** 도장 기록(trip.stamps) 기준. 장소를 지우거나 바꿔도 받은 도장은 그대로 센다 */
 export function stats(t: Trip): Stats {
-  const all = t.days.flatMap((d) => d.places)
-  const done = all.filter((p) => p.done)
+  const book = stampBook(t)
+  const got = book.entries.filter((e) => e.visited)
+  const done = got.map((e) => ({ ...(e.place ?? {}), name: e.name, kind: e.kind, at: hhmm(e.at) || e.place?.time || '' }) as Place & { at: string })
   let km = 0
   t.days.forEach((d) => {
     const pts = d.places.filter((p) => p.done && hasPos(p) && p.kind !== 'flight')
     for (let i = 1; i < pts.length; i++) km += Math.min(dist(pts[i - 1], pts[i]), 60)
   })
   return {
-    stamps: done.length,
-    total: all.length,
+    stamps: got.length,
+    total: book.total,
     food: done.filter((p) => p.kind === 'food').length,
     sight: done.filter((p) => p.kind === 'sight').length,
     shop: done.filter((p) => p.kind === 'shop').length,
@@ -44,11 +54,11 @@ export function stats(t: Trip): Stats {
     cafe: done.filter((p) => named(p, /카페|커피|cafe|coffee|喫茶|珈琲/i)).length,
     shrine: done.filter((p) => named(p, /신사|신궁|텐만구|사원|神社|神宮|天満宮|寺/)).length,
     photos: done.filter((p) => p.photo).length,
-    night: done.filter((p) => p.time >= '20:00').length,
-    early: done.filter((p) => p.time && p.time < '10:00' && p.kind !== 'flight').length,
-    perfectDays: t.days.filter((d) => d.places.length > 0 && d.places.every((p) => p.done)).length,
+    night: done.filter((p) => p.at >= '20:00' || (!!p.at && p.at < '04:00')).length,
+    early: done.filter((p) => p.at >= '05:00' && p.at < '10:00' && p.kind !== 'flight').length,
+    perfectDays: t.days.filter((d) => d.places.some((p) => p.done) && d.places.every((p) => p.done || p.skipped)).length,
     km: Math.round(km * 10) / 10,
-    allDone: all.length > 0 && done.length === all.length,
+    allDone: book.total > 0 && got.length === book.total,
   }
 }
 
