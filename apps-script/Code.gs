@@ -336,7 +336,8 @@ function trashUnusedPhotos_(t) {
 // ───────── 바깥 정보: 구글 장소(Places API New) · 네이버 블로그 검색(NAVER API HUB) ─────────
 // 키는 코드에 넣지 않는다. [프로젝트 설정 → 스크립트 속성]에 직접 넣는다.
 //   GOOGLE_PLACES_KEY            구글 Places API (New) 키
-//   NAVER_HUB_ID, NAVER_HUB_SECRET  NAVER API HUB 검색 API 키
+//   NAVER_HUB_ID, NAVER_HUB_SECRET  NAVER API HUB 검색 API 키 (있으면 이쪽을 먼저 씀)
+//   NAVER_CLIENT_ID, NAVER_CLIENT_SECRET  예전 developers.naver.com 검색 API 키 (HUB 키가 없을 때)
 //   GOOGLE_DAILY_LIMIT (선택, 기본 150)  NAVER_DAILY_LIMIT (선택, 기본 3000)
 // 링크를 아는 누구나 부를 수 있으므로 하루 한도를 넘으면 멈춘다 (요금 폭탄 방지).
 var PLACE_FIELDS = [
@@ -357,7 +358,23 @@ function setupApis() {
 
 function apis_() {
   var p = PropertiesService.getScriptProperties();
-  return { google: !!p.getProperty('GOOGLE_PLACES_KEY'), naver: !!(p.getProperty('NAVER_HUB_ID') && p.getProperty('NAVER_HUB_SECRET')) };
+  return { google: !!p.getProperty('GOOGLE_PLACES_KEY'), naver: !!naverApi_() };
+}
+
+/** 네이버 검색: API HUB 키가 있으면 그쪽, 없으면 예전 developers.naver.com 키. 둘 다 없으면 null. */
+function naverApi_() {
+  var p = PropertiesService.getScriptProperties();
+  var hubId = p.getProperty('NAVER_HUB_ID');
+  var hubSecret = p.getProperty('NAVER_HUB_SECRET');
+  if (hubId && hubSecret) {
+    return { url: 'https://naverapihub.apigw.ntruss.com/search/v1/blog', headers: { 'X-NCP-APIGW-API-KEY-ID': hubId, 'X-NCP-APIGW-API-KEY': hubSecret } };
+  }
+  var id = p.getProperty('NAVER_CLIENT_ID');
+  var secret = p.getProperty('NAVER_CLIENT_SECRET');
+  if (id && secret) {
+    return { url: 'https://openapi.naver.com/v1/search/blog.json', headers: { 'X-Naver-Client-Id': id, 'X-Naver-Client-Secret': secret } };
+  }
+  return null;
 }
 
 function popular_(region, cat) {
@@ -418,9 +435,8 @@ function placesSearch_(query, size) {
 
 /** 한국어 블로그에서 '"장소 이름" 지역'이 몇 건 나오는지 (본문은 가져오지 않음, 전체 건수만). */
 function blogCounts_(names, region) {
-  var p = PropertiesService.getScriptProperties();
-  var id = p.getProperty('NAVER_HUB_ID');
-  var secret = p.getProperty('NAVER_HUB_SECRET');
+  var api = naverApi_();
+  if (!api) return names.map(function () { return null; });
   var cache = CacheService.getScriptCache();
   var out = names.map(function () { return null; });
   var todo = [];
@@ -434,8 +450,8 @@ function blogCounts_(names, region) {
   quota_('N', todo.length, 'NAVER_DAILY_LIMIT', 3000);
   var reqs = todo.map(function (t) {
     return {
-      url: 'https://naverapihub.apigw.ntruss.com/search/v1/blog?display=1&query=' + encodeURIComponent('"' + t.short + '" ' + region),
-      headers: { 'X-NCP-APIGW-API-KEY-ID': id, 'X-NCP-APIGW-API-KEY': secret },
+      url: api.url + '?display=1&query=' + encodeURIComponent('"' + t.short + '" ' + region),
+      headers: api.headers,
       muteHttpExceptions: true,
     };
   });

@@ -40,11 +40,13 @@ BASE=/저장소이름/ npm run build
 1. **구글 키** — Google Cloud 콘솔에서 새 프로젝트 → 결제 계정 연결 → *Places API (New)* 사용 설정 →
    [사용자 인증 정보 → API 키 만들기] → 키 제한: *API 제한 = Places API (New)만*.
    [결제 → 예산 및 알림]에서 월 예산(예: 1만 원)과 알림을 꼭 만든다.
-2. **네이버 키** (선택) — 네이버 클라우드 플랫폼 → *NAVER API HUB* → 검색 API 이용 신청 →
-   Client ID / Client Secret 확인. (지금은 한시적 무료, 하루 25,000회)
+2. **네이버 키** (선택) — 둘 중 하나.
+   - 예전 developers.naver.com 검색 API 키가 있으면 그대로: `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`
+   - 새 *NAVER API HUB*(네이버 클라우드 플랫폼) 검색 API 키: `NAVER_HUB_ID`, `NAVER_HUB_SECRET`
+     (예전 키는 HUB에서 못 씀. 둘 다 있으면 HUB를 먼저 씀. 예전 API가 끝나면 HUB 키만 넣으면 됨)
 3. **Apps Script** — 이 저장소의 `apps-script/Code.gs` 로 바꿔 붙이고 저장 →
    [프로젝트 설정 → 스크립트 속성]에 넣는다:
-   `GOOGLE_PLACES_KEY`, `NAVER_HUB_ID`, `NAVER_HUB_SECRET`
+   `GOOGLE_PLACES_KEY` + 위 네이버 키 두 줄
    (선택: `GOOGLE_DAILY_LIMIT` 기본 150, `NAVER_DAILY_LIMIT` 기본 3000)
 4. 편집기에서 함수 `setupApis` 실행 → 바깥 연결 권한 승인 → 실행 로그에서 확인.
 5. [배포 → 배포 관리 → ✎ 수정 → 버전: 새 버전 → 배포]. **새 배포가 아니라 수정**이어야 배포 ID(앱 주소)가 그대로다.
