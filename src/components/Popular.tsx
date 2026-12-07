@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { blogSearchUrl, extKind, extReady, extStatus, extToPlace, popScore, popular, STATUS_KO, type ExtPlace } from '../ext'
+import { about, areaKo, blogSearchUrl, extKind, extReady, extStatus, extToPlace, popScore, popular, STATUS_KO, type ExtPlace } from '../ext'
 import type { TripStore } from '../store'
 import { kindInfo, type Trip } from '../types'
 
@@ -201,11 +201,13 @@ export default function Popular({
 
 /** 어떤 곳인지·어디인지 짧게 */
 export function PlaceAbout({ p }: { p: ExtPlace }) {
+  const a = about(p)
   return (
     <div className="about">
-      {p.summary ? <p className="about-sum">{p.summary}</p> : p.blogSnippet ? <p className="about-blog">📝 “{p.blogSnippet}”</p> : null}
+      {a.from === 'google' && <p className="about-sum">{a.text}</p>}
+      {a.from === 'blog' && <p className="about-blog">📝 블로그 한 줄: “{a.text}”</p>}
       <p className="about-where">
-        📍 {p.area || p.address.replace(/^일본\s*/, '')}
+        📍 {areaKo(p.area) || p.address.replace(/^일본\s*/, '')}
       </p>
     </div>
   )
