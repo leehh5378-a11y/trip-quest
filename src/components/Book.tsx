@@ -91,13 +91,13 @@ export default function Book({ store, trip, onBack, onOpen }: { store: TripStore
 
       <section className="card panel">
         <h2>배지</h2>
-        <ul className="badges">
+        <ul className="gbadges">
           {BADGES.map((b) => {
             const on = got.has(b.id)
             const v = Math.min(b.value(s), b.goal)
             return (
-              <li key={b.id} className={`badge${on ? ' is-on' : ''}`}>
-                <span className="badge-icon" aria-hidden>
+              <li key={b.id} className={`gbadge${on ? ' is-on' : ''}`}>
+                <span className="gbadge-icon" aria-hidden>
                   {on ? b.icon : '🔒'}
                 </span>
                 <b>{b.name}</b>
