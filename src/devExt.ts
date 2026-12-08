@@ -79,7 +79,8 @@ export async function mockExt(params: Record<string, string>): Promise<unknown> 
   if (params.action !== 'popular') throw new Error('개발용 가짜 서버: 모르는 요청')
 
   const city = regionFromName(params.region)
-  const want = cat === '맛집' ? 'food' : cat === '카페' ? 'cafe' : cat === '쇼핑' ? 'shop' : 'sight'
+  // 세부 분류 검색어('라멘 소바', '바다 전망 카페'…)도 큰 분류로 묶어서 흉내 낸다
+  const want = /카페|찻집/.test(cat) ? 'cafe' : /맛집|라멘|스시|야키니쿠|음식/.test(cat) ? 'food' : /쇼핑|시장|몰|기념품|편집숍/.test(cat) ? 'shop' : 'sight'
   const items: ExtPlace[] = []
   for (const a of areasFor(city?.id)) {
     for (const s of a.spots) {
@@ -139,5 +140,9 @@ export async function mockExt(params: Record<string, string>): Promise<unknown> 
       mock: true,
     })
   }
-  return { items: items.slice(0, 20), naver: true }
+  // 세부 분류 검색은 뒤섞어 다른 결과처럼, 쪽마다 8곳씩(더 보기 확인용, 최대 3쪽)
+  const pool = cat === '' || cat === '맛집' || cat === '카페' || cat === '쇼핑' ? items : [...items].sort((a, b) => hash(a.id + cat) - hash(b.id + cat))
+  const page = Math.min(3, Math.max(1, Number(params.page) || 1))
+  const size = pool === items ? 20 : 8
+  return { items: pool.slice((page - 1) * size, page * size), naver: true, more: page < 3 && pool.length > page * size }
 }

@@ -39,7 +39,7 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
   const day = d.days[di]
   const city = regionById(d.regionId)
   const cityKo = city?.ko ?? d.regionName
-  const ext = useExtCands(d.regionId, cityKo, cat)
+  const ext = useExtCands(d.regionId, cityKo, cat, sub)
   const ours = useMemo(() => oursFor(d.regionId), [d.regionId])
   const all = useMemo(() => mergeCands(ours, ext.kind === 'ok' ? ext.items : []), [ours, ext])
 
@@ -64,7 +64,8 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
     if (i !== di) for (const it of x.items) placed.set(it.venueId, [...(placed.get(it.venueId) ?? []), i + 1])
   })
   const inCat = all.filter((c) => c.cat === cat)
-  const subs = CATS.find((c) => c.id === cat)!.subs.filter((s) => inCat.some((c) => c.sub === s.id))
+  // 구글에 연결돼 있으면 세부 분류마다 따로 찾을 수 있으니 전부 보이고, 아니면 우리 자료에 있는 것만
+  const subs = CATS.find((c) => c.id === cat)!.subs.filter((s) => ext.kind !== 'off' || inCat.some((c) => c.sub === s.id))
 
   // 담은 장소 주변: 기준 장소(위치 있는 것)를 고르고 직선 3km 안을 가까운 순으로
   const withPos = day.items.filter((x) => posOf(x))
@@ -283,7 +284,9 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
           {ext.kind === 'loading' && '구글 장소·블로그 정보를 불러오는 중… 우리 추천은 먼저 보여요.'}
           {ext.kind === 'off' && ext.msg}
           {ext.kind === 'error' && `구글 정보를 불러오지 못했어요 — ${ext.msg} 우리 추천과 직접 추가는 그대로 쓸 수 있어요.`}
-          {ext.kind === 'ok' && ext.mock && '지금 보이는 구글·블로그 숫자는 개발용 예시예요.'}
+          {ext.kind === 'ok' && ext.busy && '구글에서 이 분류를 더 찾는 중…'}
+          {ext.kind === 'ok' && !ext.busy && ext.err && `구글에서 더 찾지 못했어요 — ${ext.err}`}
+          {ext.kind === 'ok' && !ext.busy && !ext.err && ext.mock && '지금 보이는 구글·블로그 숫자는 개발용 예시예요.'}
         </p>
 
         {!nearMsg && view.length === 0 && (
@@ -297,6 +300,11 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
         {view.length > shown && (
           <button className="btn btn-line btn-wide" onClick={() => setShown(shown + PAGE)}>
             후보 더 보기 ({view.length - shown})
+          </button>
+        )}
+        {view.length <= shown && sub !== 'near' && ext.kind === 'ok' && (ext.more || ext.busy) && (
+          <button className="btn btn-line btn-wide" disabled={ext.busy} onClick={() => (ext.loadMore(), setShown(Math.max(shown, view.length) + PAGE))}>
+            {ext.busy ? '구글에서 찾는 중…' : '구글에서 더 찾기'}
           </button>
         )}
         {ext.kind === 'ok' && ext.items.length > 0 && <p className="attrib">Google 지도 장소 정보{ext.naver ? ' · 블로그 수: 네이버 검색' : ''}</p>}

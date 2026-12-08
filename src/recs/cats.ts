@@ -2,21 +2,22 @@ import type { Kind } from '../types'
 
 /**
  * 장소 고르기의 분류(시안 G): 관광·체험 / 맛집 / 카페 / 쇼핑 + 세부 분류.
+ * 세부 분류의 q 는 구글에서 그 분류만 따로 찾을 때 쓰는 검색어(지역 이름 뒤에 붙음).
  * 저장값(Kind: sight·food·shop)과 왕복된다. 카페는 food 로 저장하고, 다시 읽을 때 태그·이름으로 카페로 되살린다.
  */
 export type Cat = 'see' | 'food' | 'cafe' | 'shop'
 
-export const CATS: { id: Cat; ko: string; query: string; subs: { id: string; ko: string }[] }[] = [
+export const CATS: { id: Cat; ko: string; query: string; subs: { id: string; ko: string; q: string }[] }[] = [
   {
     id: 'see',
     ko: '관광·체험',
     query: '',
     subs: [
-      { id: 'history', ko: '역사·유적' },
-      { id: 'theme', ko: '테마파크' },
-      { id: 'nature', ko: '자연·해변' },
-      { id: 'aquarium', ko: '수족관' },
-      { id: 'craft', ko: '공방·체험' },
+      { id: 'history', ko: '역사·유적', q: '역사 유적 신사 절' },
+      { id: 'theme', ko: '테마파크', q: '테마파크' },
+      { id: 'nature', ko: '자연·해변', q: '자연 해변 공원' },
+      { id: 'aquarium', ko: '수족관', q: '수족관' },
+      { id: 'craft', ko: '공방·체험', q: '공방 체험' },
     ],
   },
   {
@@ -24,10 +25,10 @@ export const CATS: { id: Cat; ko: string; query: string; subs: { id: string; ko:
     ko: '맛집',
     query: '맛집',
     subs: [
-      { id: 'local', ko: '현지 음식' },
-      { id: 'ramen', ko: '라멘·소바' },
-      { id: 'sushi', ko: '스시·해산물' },
-      { id: 'meat', ko: '고기' },
+      { id: 'local', ko: '현지 음식', q: '현지 음식 맛집' },
+      { id: 'ramen', ko: '라멘·소바', q: '라멘 소바' },
+      { id: 'sushi', ko: '스시·해산물', q: '스시 해산물' },
+      { id: 'meat', ko: '고기', q: '야키니쿠 스테이크' },
     ],
   },
   {
@@ -35,10 +36,10 @@ export const CATS: { id: Cat; ko: string; query: string; subs: { id: string; ko:
     ko: '카페',
     query: '카페',
     subs: [
-      { id: 'ocean', ko: '바다 전망' },
-      { id: 'dessert', ko: '디저트' },
-      { id: 'roaster', ko: '로스터리' },
-      { id: 'tea', ko: '전통 찻집' },
+      { id: 'ocean', ko: '바다 전망', q: '바다 전망 카페' },
+      { id: 'dessert', ko: '디저트', q: '디저트 카페' },
+      { id: 'roaster', ko: '로스터리', q: '로스터리 카페' },
+      { id: 'tea', ko: '전통 찻집', q: '전통 찻집 말차' },
     ],
   },
   {
@@ -46,10 +47,10 @@ export const CATS: { id: Cat; ko: string; query: string; subs: { id: string; ko:
     ko: '쇼핑',
     query: '쇼핑',
     subs: [
-      { id: 'market', ko: '시장' },
-      { id: 'mall', ko: '쇼핑몰' },
-      { id: 'souvenir', ko: '기념품' },
-      { id: 'select', ko: '편집숍' },
+      { id: 'market', ko: '시장', q: '시장' },
+      { id: 'mall', ko: '쇼핑몰', q: '쇼핑몰 아울렛' },
+      { id: 'souvenir', ko: '기념품', q: '기념품 가게' },
+      { id: 'select', ko: '편집숍', q: '편집숍 잡화' },
     ],
   },
 ]

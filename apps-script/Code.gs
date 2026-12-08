@@ -51,7 +51,7 @@ function doGet(e) {
     if (p.action === 'version') return json_({ version: getVersion_() });
     if (p.action === 'photo') return json_({ data: readPhoto_(p.ref) });
     if (p.action === 'apis') return json_(apis_());
-    if (p.action === 'popular') return json_(popular_(p.region, p.cat));
+    if (p.action === 'popular') return json_(popular_(p.region, p.cat, p.page));
     if (p.action === 'check') return json_({ place: check_(p.q) });
     if (p.action === 'search') return json_({ items: search_(p.q) });
     if (p.action === 'dayinfo') return json_(dayInfo_(p.pts, p.mode));
@@ -548,12 +548,38 @@ function naverApi_() {
   return null;
 }
 
-function popular_(region, cat) {
+// 인기 장소: 분류(또는 세부 분류 검색어)별 20곳씩, '더 보기'로 최대 3쪽(60곳).
+// 다음 쪽은 앞 쪽 결과에 들어 있는 구글 nextPageToken 으로 이어 받는다(토큰은 앱에 보내지 않음).
+var POP_PAGES = 3;
+function popular_(region, cat, page) {
   region = word_(region, 20);
-  cat = word_(cat, 20);
+  cat = word_(cat, 30);
+  page = Math.max(1, Math.min(POP_PAGES, parseInt(page, 10) || 1));
   if (!region) throw new Error('지역을 적어 주세요.');
-  return cached_('pop2|' + region + '|' + cat, function () {
-    var places = placesSearch_(region + ' ' + (cat || '가볼 만한 곳'), 20).filter(function (x) {
+  var r = popPage_(region, cat, page);
+  return { items: r.items, naver: r.naver, more: !!r.tok && page < POP_PAGES };
+}
+
+function popKey_(region, cat, page) { return 'pop3|' + region + '|' + cat + '|' + page; }
+
+function popPage_(region, cat, page) {
+  return cached_(popKey_(region, cat, page), function () {
+    var tok = '';
+    if (page > 1) {
+      tok = popPage_(region, cat, page - 1).tok;
+      if (!tok) return { items: [], naver: false, tok: '' };
+    }
+    var res;
+    try {
+      res = placesSearchPage_(region + ' ' + (cat || '가볼 만한 곳'), 20, tok);
+    } catch (e) {
+      if (!tok) throw e;
+      // 오래된 토큰일 수 있음: 앞 쪽들을 지워 다음 시도 때 처음부터 새로 받게 한다.
+      var cache = CacheService.getScriptCache();
+      for (var i = 1; i < page; i++) if (cache.remove) cache.remove(hash_(popKey_(region, cat, i)));
+      throw new Error('목록이 오래되어 새로 받아야 해요. 한 번 더 눌러 주세요.');
+    }
+    var places = res.places.filter(function (x) {
       return x.lat != null && x.lat > 24 && x.lat < 46 && x.lng > 122 && x.lng < 154; // 일본 안쪽만
     });
     var api = apis_();
@@ -562,7 +588,7 @@ function popular_(region, cat) {
       x.blog = counts && counts[i] ? counts[i].n : null;
       x.blogSnippet = counts && counts[i] ? counts[i].s : '';
     });
-    return { items: places, naver: !!counts };
+    return { items: places, naver: !!counts, tok: res.next };
   });
 }
 
@@ -706,21 +732,29 @@ function route_(a, b, travel) {
 }
 
 function placesSearch_(query, size) {
+  return placesSearchPage_(query, size, '').places;
+}
+
+/** Text Search 한 쪽. pageToken 이 있으면 그 다음 쪽, next 는 그다음 쪽 토큰(없으면 ''). */
+function placesSearchPage_(query, size, pageToken) {
   var key = PropertiesService.getScriptProperties().getProperty('GOOGLE_PLACES_KEY');
   if (!key) throw new Error('구글 장소 키가 아직 연결되지 않았어요.');
   quota_('G', 1, 'GOOGLE_DAILY_LIMIT', 150);
   var res = UrlFetchApp.fetch('https://places.googleapis.com/v1/places:searchText', {
     method: 'post',
     contentType: 'application/json',
-    headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': PLACE_FIELDS },
-    payload: JSON.stringify({ textQuery: query, languageCode: 'ko', regionCode: 'JP', pageSize: size }),
+    headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': PLACE_FIELDS + ',nextPageToken' },
+    payload: JSON.stringify(pageToken
+      ? { textQuery: query, languageCode: 'ko', regionCode: 'JP', pageSize: size, pageToken: pageToken }
+      : { textQuery: query, languageCode: 'ko', regionCode: 'JP', pageSize: size }),
     muteHttpExceptions: true,
   });
   if (res.getResponseCode() !== 200) {
     Logger.log(res.getContentText().slice(0, 500));
     throw new Error('구글 장소 조회 실패 (' + res.getResponseCode() + ')');
   }
-  return (JSON.parse(res.getContentText()).places || []).map(function (p) {
+  var body = JSON.parse(res.getContentText());
+  var places = (body.places || []).map(function (p) {
     return {
       id: p.id,
       name: (p.displayName && p.displayName.text) || '',
@@ -740,6 +774,7 @@ function placesSearch_(query, size) {
       area: area_(p.addressComponents || []),
     };
   });
+  return { places: places, next: body.nextPageToken || '' };
 }
 
 /** 주소 조각에서 '현 · 시 · 구' 정도만 (어느 동네인지 대충 알 수 있게). */

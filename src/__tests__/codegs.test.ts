@@ -67,7 +67,7 @@ function loadGs(initial: Record<string, Cell[][]> = {}, extra: Record<string, un
     Logger: { log: () => {} },
     ...extra,
   }
-  const fn = new Function(...Object.keys(env), `${gsSource}\nreturn { readTrip_, saveTrip_, getVersion_, upgradeSheets, dayInfo_, search_ };`)
+  const fn = new Function(...Object.keys(env), `${gsSource}\nreturn { readTrip_, saveTrip_, getVersion_, upgradeSheets, dayInfo_, search_, popular_ };`)
   return { api: fn(...Object.values(env)), sheets }
 }
 
@@ -144,7 +144,7 @@ function fakeGoogle(answer: (c: Call) => { code: number; json: unknown }) {
         return { getResponseCode: () => a.code, getContentText: () => JSON.stringify(a.json) }
       },
     },
-    CacheService: { getScriptCache: () => ({ get: (k: string) => cache.get(k) ?? null, put: (k: string, v: string) => cache.set(k, v) }) },
+    CacheService: { getScriptCache: () => ({ get: (k: string) => cache.get(k) ?? null, put: (k: string, v: string) => cache.set(k, v), remove: (k: string) => cache.delete(k) }) },
     Utilities: {
       getUuid: () => 'abcdef1234567890',
       formatDate: () => '20270110',
@@ -236,5 +236,41 @@ describe('Code.gs 하루 정보·검색', () => {
     const items = api.search_('오키나와 코우리섬')
     expect(items.map((x: { name: string }) => x.name)).toEqual(['코우리 대교'])
     expect(calls[0].body).toMatchObject({ textQuery: '오키나와 코우리섬', pageSize: 10 })
+  })
+  it('인기 장소: 세부 분류 검색어로 찾고, 더 보기는 다음 쪽 토큰으로 3쪽까지', () => {
+    const pl = (id: string) => ({ id, displayName: { text: id }, location: { latitude: 26.2, longitude: 127.7 } })
+    const { env, calls } = fakeGoogle((c) => {
+      const t = c.body?.pageToken
+      if (!t) return { code: 200, json: { places: [pl('p1')], nextPageToken: 'T2' } }
+      if (t === 'T2') return { code: 200, json: { places: [pl('p2')], nextPageToken: 'T3' } }
+      return { code: 200, json: { places: [pl('p3')], nextPageToken: 'T4' } }
+    })
+    const { api } = loadGs({}, env, KEYS)
+    const r1 = api.popular_('오키나와', '라멘 소바')
+    expect(r1).toEqual({ items: [expect.objectContaining({ id: 'p1' })], naver: false, more: true })
+    expect(r1).not.toHaveProperty('tok')
+    expect(calls[0].body).toMatchObject({ textQuery: '오키나와 라멘 소바', pageSize: 20 })
+    expect(calls[0].body).not.toHaveProperty('pageToken')
+    const r3 = api.popular_('오키나와', '라멘 소바', '3')
+    expect(r3.items[0].id).toBe('p3')
+    expect(r3.more).toBe(false) // 3쪽이 끝
+    expect(calls.map((c) => c.body?.pageToken ?? '')).toEqual(['', 'T2', 'T3']) // 1쪽은 캐시, 2쪽은 이어 받음
+    expect(api.popular_('오키나와', '라멘 소바', 9).items[0].id).toBe('p3') // 쪽 번호는 3까지
+    expect(calls).toHaveLength(3)
+  })
+
+  it('인기 장소: 다음 쪽이 없으면 more=false, 토큰 실패 땐 앞 쪽 캐시를 비워 다시 받게 한다', () => {
+    let fail = true
+    const { env, calls } = fakeGoogle((c) => {
+      if (c.body?.pageToken) return fail ? { code: 400, json: {} } : { code: 200, json: { places: [] } }
+      return { code: 200, json: { places: [], nextPageToken: 'T2' } }
+    })
+    const { api } = loadGs({}, env, KEYS)
+    expect(api.popular_('후쿠오카', '').more).toBe(true)
+    expect(calls[0].body!.textQuery).toBe('후쿠오카 가볼 만한 곳')
+    expect(() => api.popular_('후쿠오카', '', 2)).toThrow('한 번 더')
+    fail = false
+    expect(api.popular_('후쿠오카', '', 2)).toEqual({ items: [], naver: false, more: false })
+    expect(calls.map((c) => c.body?.pageToken ?? '')).toEqual(['', 'T2', '', 'T2']) // 1쪽을 새로 받음
   })
 })

@@ -47,8 +47,9 @@ async function get<T>(params: Record<string, string>): Promise<T> {
 
 export const extReady = () => !!base()
 export const extStatus = () => get<{ google: boolean; naver: boolean }>({ action: 'apis' })
-export const popular = (region: string, cat: string) =>
-  get<{ items: ExtPlace[]; naver: boolean }>({ action: 'popular', region, cat })
+/** 분류(또는 세부 분류 검색어)별 20곳. page 2·3 은 '더 보기'(more 가 true 일 때만, 예전 서버는 more 없음) */
+export const popular = (region: string, cat: string, page = 1) =>
+  get<{ items: ExtPlace[]; naver: boolean; more?: boolean }>(page > 1 ? { action: 'popular', region, cat, page: String(page) } : { action: 'popular', region, cat })
 export const checkPlace = async (q: string) => (await get<{ place: ExtPlace | null }>({ action: 'check', q })).place
 
 export const blogSearchUrl = (q: string) =>
