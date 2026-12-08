@@ -5700,3 +5700,22 @@ html.kb-open .d2-bottom {
 .it-leg.is-late {
   color: #9a5b00;
 }
+
+/* 홈 화면 앱: 공유 링크 붙여 넣기 */
+.link-box {
+  margin-top: 12px;
+}
+.link-box-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.link-box-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #d9d2c3);
+  border-radius: 10px;
+  font: inherit;
+  background: #fff;
+}

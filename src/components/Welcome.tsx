@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { JAPAN_POSTER } from '../art'
+import { isStandalone, parseShareLink } from '../installLink'
 import { draftLine, latestDraft } from '../libText'
 import type { LibraryStore } from '../useLibrary'
 import CityArt from './CityArt'
@@ -62,7 +63,33 @@ export default function Welcome({ lib }: { lib: LibraryStore }) {
           </button>
         </section>
       )}
+      {isStandalone() && <LinkBox />}
       {sheet && <LibrarySheet lib={lib} currentId={d?.id ?? ''} mode={sheet} onClose={() => setSheet(null)} />}
     </main>
+  )
+}
+
+/** 홈 화면 앱이 연결 없이 열렸을 때: 받은 공유 링크를 붙여 넣어 그 여행에 연결 */
+function LinkBox() {
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  const go = () => {
+    const id = parseShareLink(text)
+    if (!id) return setErr('링크를 알아보지 못했어요. 받은 링크 전체(…#k=…)를 붙여 넣어 주세요.')
+    location.hash = 'k=' + id
+    location.reload()
+  }
+  return (
+    <section className="home-body link-box">
+      <p className="home-label">공유받은 여행이 있나요?</p>
+      <p className="hint-sm">받은 링크를 복사해 붙여 넣으면 이 앱에서도 그 여행이 열려요.</p>
+      <div className="link-box-row">
+        <input value={text} onChange={(e) => (setText(e.target.value), setErr(''))} placeholder="https://…#k=…" aria-label="공유 링크" inputMode="url" autoCapitalize="off" autoCorrect="off" />
+        <button className="btn btn-line" onClick={go} disabled={!text.trim()}>
+          연결
+        </button>
+      </div>
+      {err && <p className="note err">{err}</p>}
+    </section>
   )
 }

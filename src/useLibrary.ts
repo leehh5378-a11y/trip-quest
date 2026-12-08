@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { pinInstallLink } from './installLink'
 import { forgetDeployId, linkDeployId, rememberDeployId } from './api'
 import {
   bootstrap, confirmDraft, LEGACY_LOCAL_KEY, newDraft, openDrafts, readLib, SAMPLE_ID, writeLib,
@@ -21,7 +22,10 @@ function save(lib: Lib) {
 function syncUrl(meta: TripMeta | undefined) {
   const want = meta?.kind === 'shared' && meta.deployId ? `#k=${meta.deployId}` : ''
   if (location.hash !== want) history.replaceState(history.state, '', location.pathname + location.search + want)
-  if (meta?.kind === 'shared' && meta.deployId) rememberDeployId(meta.deployId)
+  if (meta?.kind === 'shared' && meta.deployId) {
+    rememberDeployId(meta.deployId)
+    pinInstallLink(meta.deployId) // 아이폰 홈 화면에 추가해도 이 공유 여행으로 열리게
+  }
 }
 
 /** 예전 'local' 자리가 예시만 띄우던 빈 자리인지: 저장본이 없고, 기기 캐시에 저장 대기 변경도 없다 */
