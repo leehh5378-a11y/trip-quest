@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeLine, hoursLine, openState } from '../dayInfo'
+import { decodeLine, hoursLine, isOpenArea, lateBy, openState } from '../dayInfo'
 import type { Hours } from '../ext'
 
 // 2027-01-10 은 일요일(0), 01-13 은 수요일(3)
@@ -53,5 +53,29 @@ describe('decodeLine', () => {
       [40.7, -120.95],
       [43.252, -126.453],
     ])
+  })
+})
+
+describe('거리·해변 구분', () => {
+  it('거리·상점가·해변은 영업 경고 대상이 아니다', () => {
+    expect(isOpenArea({ name: '나하 국제거리 상점가' })).toBe(true)
+    expect(isOpenArea({ name: '선셋비치' })).toBe(true)
+    expect(isOpenArea({ name: '고쿠사이도리', localName: '国際通り' })).toBe(true)
+    expect(isOpenArea({ name: '슈리성' })).toBe(false)
+    expect(isOpenArea({ name: '이치란 라멘' })).toBe(false)
+  })
+})
+
+describe('lateBy(이동 빠듯)', () => {
+  it('앞 시작 + 체류 + 이동이 다음 시각을 5분 넘게 넘으면 늦는 분', () => {
+    expect(lateBy('13:00', 60, 25, '14:00')).toBe(25)
+    expect(lateBy('13:00', 60, 5, '14:00')).toBe(0)
+    expect(lateBy('13:00', undefined, 20, '14:10')).toBe(10)
+    expect(lateBy('13:00', 30, 10, '14:00')).toBe(0)
+  })
+  it('시각을 모르거나 순서가 거꾸로면 0', () => {
+    expect(lateBy('', 60, 30, '14:00')).toBe(0)
+    expect(lateBy('13:00', 60, 30, '')).toBe(0)
+    expect(lateBy('15:00', 60, 30, '14:00')).toBe(0)
   })
 })

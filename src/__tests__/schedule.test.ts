@@ -113,3 +113,39 @@ describe('확정할 때 시각', () => {
     expect(planAll(d)).toHaveLength(4)
   })
 })
+
+describe('구글 실제 이동 시간·영업시간 반영', () => {
+  it('실제 구간이 있으면 추정 대신 실제 시간 + 여유 5분, 먼 구간 경고는 실제 시간 기준', () => {
+    let d = addItem(draft(), 1, A)
+    d = addItem(d, 1, FAR)
+    const legTo = new Map([[FAR.id, { min: 70, km: 52, mode: 'drive' as const, line: '' }]])
+    const p = planDay(d, 1, { legTo, hours: new Map() })
+    expect(p.rows[1].leg?.real).toBe(70)
+    expect(p.rows[1].leg?.min).toBe(75)
+    expect(p.rows[1].start).toBe(p.rows[0].end + 75)
+    // 직선 40km 경고 대신 실제 70분(90분 이하)이라 이동 경고 없음
+    expect(p.rows[1].issues.some((x) => x.text.includes('직선'))).toBe(false)
+    const far = planDay(d, 1, { legTo: new Map([[FAR.id, { min: 100, km: 80, mode: 'drive' as const, line: '' }]]), hours: new Map() })
+    expect(far.rows[1].issues.some((x) => x.text.includes('이동 100분'))).toBe(true)
+  })
+  it('그 날 휴무·영업시간 밖이면 경고, 거리·해변은 경고하지 않는다', () => {
+    let d = addItem(draft(), 1, A) // 선셋비치(해변)
+    d = addItem(d, 1, B)
+    const day = d.days[1].date
+    const dow = new Date(day + 'T12:00:00').getDay()
+    // 그 요일만 빼고 매일 10~20시
+    const periods = [0, 1, 2, 3, 4, 5, 6].filter((x) => x !== dow).map((x) => ({ o: [x, 10, 0] as [number, number, number], c: [x, 20, 0] as [number, number, number] }))
+    const h = { id: 'x', status: 'OPERATIONAL', hours: [], periods }
+    const p = planDay(d, 1, { legTo: new Map(), hours: new Map([[A.id, h], [B.id, h]]) })
+    expect(p.rows[0].issues.some((x) => x.text.includes('휴무'))).toBe(false)
+    expect(p.rows[1].issues.some((x) => x.text.includes('이 날 휴무'))).toBe(true)
+  })
+  it('확정 시각도 실제 이동 시간으로 계산한다', () => {
+    let d = addItem(draft(), 1, A)
+    d = addItem(d, 1, FAR)
+    const legTo = new Map([[FAR.id, { min: 70, km: 52, mode: 'drive' as const, line: '' }]])
+    const t = plannedTimes(d, { legTo, hours: new Map() })
+    const p = planDay(d, 1, { legTo, hours: new Map() })
+    expect(t.get(FAR.id)).toBe(`${String(Math.floor(p.rows[1].start / 60)).padStart(2, '0')}:${String(p.rows[1].start % 60).padStart(2, '0')}`)
+  })
+})

@@ -104,10 +104,10 @@ export function useLibrary() {
   )
 
   /** 초안 확정. 실패하면 오류 문구, 성공하면 ''. 여러 번 눌러도 여행은 하나(confirmDraft 가 같은 ID 를 쓴다) */
-  const confirm = useCallback((draftId: string): string => {
+  const confirm = useCallback((draftId: string, times?: Map<string, string>): string => {
     try {
       const d = libRef.current.drafts.find((x) => x.id === draftId)
-      const r = confirmDraft(libRef.current, draftId, localStorage, Date.now(), d ? plannedTimes(d) : undefined)
+      const r = confirmDraft(libRef.current, draftId, localStorage, Date.now(), times ?? (d ? plannedTimes(d) : undefined))
       libRef.current = r.lib
       save(r.lib)
       syncUrl(r.lib.trips.find((t) => t.id === r.tripId))

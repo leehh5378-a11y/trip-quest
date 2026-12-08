@@ -1,3 +1,4 @@
+import { useUndoList } from '../undoStore'
 import { useMemo, useRef, useState } from 'react'
 import { addItem, applyDayRefresh, moveInDay, moveToDay, previewDayRefresh, removeItem, toggleFixed, type DayPlanPreview } from '../draftOps'
 import { blogSearchUrl, checkPlace, extReady, searchPlaces } from '../ext'
@@ -26,7 +27,7 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
   const [nearId, setNearId] = useState('')
   const [shown, setShown] = useState(PAGE)
   const [sheet, setSheet] = useState<'' | 'list' | 'add'>('')
-  const [undo, setUndo] = useState<{ d: Draft; what: string }[]>([])
+  const [undo, setUndo] = useUndoList<{ d: Draft; what: string }>(`draft.${d.id}`)
   const [q, setQ] = useState('')
   const [found, setFound] = useState<{ q: string; busy: boolean; items: Cand[]; msg: string } | null>(null)
   const askId = useRef(0)

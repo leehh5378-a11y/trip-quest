@@ -1,10 +1,13 @@
+import { useUndoList } from '../undoStore'
 import { useMemo, useRef, useState } from 'react'
 import { applyDayRefresh, moveInDay, moveToDay, previewDayRefresh, removeItem, setFree, setStay, setTime, toggleFixed, type DayPlanPreview } from '../draftOps'
 import { tripLength, type Draft } from '../library'
 import { useBackLayer } from '../nav'
 import { CATS, catKo } from '../recs/cats'
 import { directionsUrl, fmtMin, mergeCands, oursFor } from '../recs/engine'
-import { countIssues, issuesOf, planAll, type Issue, type Row } from '../recs/schedule'
+import { countIssues, issuesOf, planAll, plannedTimes, type Issue, type RealInfo, type Row } from '../recs/schedule'
+import { useDaysInfo, type DayGroup } from '../dayInfo'
+import type { DraftItem } from '../library'
 import { loadedExt } from '../recs/useCands'
 import { regionById } from '../regions'
 import { newId } from '../types'
@@ -13,20 +16,42 @@ import { shortDate } from '../util'
 
 /**
  * 전체 일정 검토(07단계, 시안 H 타임라인 + F 조건 요약).
- * 날짜를 펼치면 시각·장소·체류·다음 구간 이동(추정)·고정 예약·공항 여유가 보이고, 그 자리에서 고친다.
+ * 날짜를 펼치면 시각·장소·체류·다음 구간 이동(구글 실제 시간, 못 받으면 추정)·영업시간·고정 예약·공항 여유가 보이고, 그 자리에서 고친다.
  * '내 일정으로 확정'을 누를 때만 확정 여행을 만든다. 고칠 때마다 초안에는 바로 저장된다.
  */
 const PACE_KO: Record<string, string> = { relaxed: '여유롭게', normal: '보통', packed: '알차게' }
 const MOVE_KO: Record<string, string> = { transit: '대중교통·도보', car: '렌터카', undecided: '아직 미정' }
 const STAYS = [30, 45, 60, 75, 90, 120, 150, 180, 240]
+/** 영업시간을 물어볼 분류(구글 ID 가 있으면 같이 보낸다) */
+const ptOfItem = (it: DraftItem) => {
+  const ask = !!it.cat
+  const ok = it.lat != null && it.lng != null
+  return {
+    n: ask ? it.name : '',
+    lat: ok ? it.lat! : null,
+    lng: ok ? it.lng! : null,
+    ...(ask && it.venueId.startsWith('g:') ? { g: it.venueId.slice(2) } : {}),
+  }
+}
 
 export default function DraftReview({ d, put, lib, onBack, onDay }: { d: Draft; put: (d: Draft) => void; lib: LibraryStore; onBack: () => void; onDay: (i: number) => void }) {
   useBackLayer(true, onBack)
-  const plans = useMemo(() => planAll(d), [d])
+  const groups = useMemo<DayGroup[]>(() => d.days.map((x) => ({ ids: x.items.map((i) => i.id), pts: x.items.map(ptOfItem) })), [d.days])
+  const infos = useDaysInfo(groups, d.transport === 'car' ? 'car' : 'transit')
+  const real = useMemo<RealInfo>(() => {
+    const r: RealInfo = { legTo: new Map(), hours: new Map() }
+    infos.forEach((x) => {
+      x.legTo.forEach((v, k) => r.legTo.set(k, v))
+      x.hours.forEach((v, k) => r.hours.set(k, v))
+    })
+    return r
+  }, [infos])
+  const loadingInfo = infos.some((x) => x.status === 'loading')
+  const plans = useMemo(() => planAll(d, real), [d, real])
   const [open, setOpen] = useState<Set<number>>(() => new Set([Math.min(d.activeDay, d.days.length - 1)]))
   const [editId, setEditId] = useState('')
   const [preview, setPreview] = useState<{ di: number; p: DayPlanPreview } | null>(null)
-  const [undo, setUndo] = useState<{ d: Draft; what: string }[]>([])
+  const [undo, setUndo] = useUndoList<{ d: Draft; what: string }>(`draft.${d.id}`)
   const [err, setErr] = useState('')
   const busy = useRef(false)
   const [saving, setSaving] = useState(false)
@@ -66,7 +91,7 @@ export default function DraftReview({ d, put, lib, onBack, onDay }: { d: Draft; 
     setSaving(true)
     setErr('')
     // 저장은 이 기기에서 바로 끝난다. 실패하면 초안은 그대로 두고 다시 누를 수 있다(같은 여행 ID 라 중복 없음)
-    const e = lib.confirm(d.id)
+    const e = lib.confirm(d.id, plannedTimes(d, real))
     busy.current = false
     setSaving(false)
     if (e) setErr(e)
@@ -130,6 +155,8 @@ export default function DraftReview({ d, put, lib, onBack, onDay }: { d: Draft; 
         </div>
         {undo.length > 0 && <p className="hint-sm">되돌리면 취소돼요: {undo[undo.length - 1].what}</p>}
         <p className="hint-sm">시각은 체류와 이동 여유로 잡은 예상이에요. 직접 정한 시각(예약 등)은 '고정'으로 남고 다시 계산해도 바뀌지 않아요.</p>
+        {loadingInfo && <p className="hint-sm">구글 실제 이동 시간·영업시간을 불러오는 중… (그동안은 직선거리 추정)</p>}
+        {!loadingInfo && real.legTo.size > 0 && <p className="attrib">이동 시간·영업시간: Google · 출발 시각·교통 상황에 따라 달라질 수 있어요</p>}
 
         {d.days.map((day, di) => {
           const p = plans[di]
@@ -304,9 +331,17 @@ function TimelineRow({
       {r.leg && (
         <li className="tl-leg" aria-label="이동">
           <span>
-            {r.leg.mode}
-            {r.leg.km != null ? ` · 직선 ${r.leg.km < 10 ? r.leg.km.toFixed(1) : Math.round(r.leg.km)}km` : ' · 위치 미확인'} · 이동 여유 약 {r.leg.min}분{' '}
-            <em className="tag-est">추정</em> ·{' '}
+            {r.leg.real != null ? (
+              <>
+                {r.leg.mode} {r.leg.real}분{r.leg.km != null && r.leg.km >= 0.1 ? ` · ${r.leg.km}km` : ''} · 여유 포함 {r.leg.min}분 ·{' '}
+              </>
+            ) : (
+              <>
+                {r.leg.mode}
+                {r.leg.km != null ? ` · 직선 ${r.leg.km < 10 ? r.leg.km.toFixed(1) : Math.round(r.leg.km)}km` : ' · 위치 미확인'} · 이동 여유 약 {r.leg.min}분{' '}
+                <em className="tag-est">추정</em> ·{' '}
+              </>
+            )}
             <a href={directionsUrl(from, { lat: it.lat, lng: it.lng, name: it.name }, d.transport)} target="_blank" rel="noreferrer">
               길찾기
             </a>

@@ -64,48 +64,95 @@ function writeCache(k: string, r: DayInfoRes) {
   }
 }
 
-export function useDayInfo(places: Place[], mode: MoveMode): DayInfo {
-  const live = useMemo(() => places.filter((p) => !p.skipped), [places])
-  const pts = useMemo(() => live.map(ptOf), [live])
-  const k = hash(mode + JSON.stringify(pts))
-  const ready = extReady() && pts.length > 0
-  const [res, setRes] = useState<{ k: string; r?: DayInfoRes; err?: string } | null>(null)
+/** 하루 묶음: 장소 ID 와 보낼 점(순서 같음) */
+export interface DayGroup {
+  ids: string[]
+  pts: DayPt[]
+}
+
+function build(ids: string[], got: { r?: DayInfoRes; err?: string } | undefined, ready: boolean, empty: boolean): DayInfo {
+  const legTo = new Map<string, Leg>()
+  const hours = new Map<string, Hours>()
+  if (!ready || empty) return { status: 'off', legTo, hours }
+  if (!got) return { status: 'loading', legTo, hours }
+  if (got.err) return { status: 'error', msg: got.err, legTo, hours }
+  const r = got.r!
+  ids.forEach((id, i) => {
+    const h = r.places[i]
+    if (h) hours.set(id, h)
+    const l = i > 0 ? r.legs[i - 1] : null
+    if (l) legTo.set(id, l)
+  })
+  return { status: 'ok', msg: r.errors.route || r.errors.hours, legTo, hours }
+}
+
+/** 여러 날을 한 번에(초안 전체 검토용). 날마다 따로 부르고 따로 보관한다 */
+export function useDaysInfo(groups: DayGroup[], mode: MoveMode): DayInfo[] {
+  const keys = groups.map((g) => (g.pts.length ? hash(mode + JSON.stringify(g.pts)) : ''))
+  const sig = keys.join('|')
+  const ready = extReady()
+  const [got, setGot] = useState<Record<string, { r?: DayInfoRes; err?: string }>>({})
 
   useEffect(() => {
     if (!ready) return
-    const hit = readCache(k)
-    if (hit) return void setRes({ k, r: hit })
-    if (!navigator.onLine) return
     let alive = true
-    fetchDayInfo(pts, mode).then(
-      (r) => {
-        writeCache(k, r)
-        if (alive) setRes({ k, r })
-      },
-      (e: Error) => alive && setRes({ k, err: e.message || '불러오지 못했어요.' }),
-    )
+    groups.forEach((g, i) => {
+      const k = keys[i]
+      if (!k || got[k]) return
+      const hit = readCache(k)
+      if (hit) return void setGot((s) => ({ ...s, [k]: { r: hit } }))
+      if (!navigator.onLine) return
+      fetchDayInfo(g.pts, mode).then(
+        (r) => {
+          writeCache(k, r)
+          if (alive) setGot((s) => ({ ...s, [k]: { r } }))
+        },
+        (e: Error) => alive && setGot((s) => ({ ...s, [k]: { err: e.message || '불러오지 못했어요.' } })),
+      )
+    })
     return () => {
       alive = false
     }
-  }, [k, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return useMemo<DayInfo>(() => {
-    const legTo = new Map<string, Leg>()
-    const hours = new Map<string, Hours>()
-    if (!ready) return { status: 'off', legTo, hours }
-    const cur = res?.k === k ? res : null
-    if (!cur) return { status: 'loading', legTo, hours }
-    if (cur.err) return { status: 'error', msg: cur.err, legTo, hours }
-    const r = cur.r!
-    live.forEach((p, i) => {
-      const h = r.places[i]
-      if (h) hours.set(p.id, h)
-      const l = i > 0 ? r.legs[i - 1] : null
-      if (l) legTo.set(p.id, l)
-    })
-    const msg = r.errors.route || r.errors.hours
-    return { status: 'ok', msg, legTo, hours }
-  }, [ready, res, k, live])
+  return useMemo(
+    () => groups.map((g, i) => build(g.ids, got[keys[i]], ready, !keys[i])),
+    [sig, got, ready], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+}
+
+export function useDayInfo(places: Place[], mode: MoveMode): DayInfo {
+  const groups = useMemo(() => {
+    const live = places.filter((p) => !p.skipped)
+    return [{ ids: live.map((p) => p.id), pts: live.map(ptOf) }]
+  }, [places])
+  return useDaysInfo(groups, mode)[0]
+}
+
+/**
+ * 거리·상점가·해변처럼 '문 여는 시간'이 따로 없는 곳.
+ * 구글에 적힌 시간이 상인회 사무소나 일부 가게 기준일 때가 많아(예: 국제거리 '토·일 휴무') 휴무·영업 경고를 하지 않는다.
+ */
+const OPEN_AREA = /(거리|상점가|골목|해변|비치|해수욕장|산책로|공원|通り|商店街|横丁|ビーチ|海岸|海浜)/
+export const isOpenArea = (p: { name: string; localName?: string }) => OPEN_AREA.test(`${p.name} ${p.localName ?? ''}`)
+
+/** 'HH:MM' → 분 */
+export const hm = (t?: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t ?? '')
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+/** 체류를 정하지 않았을 때 종류별로 보는 시간(분). 항공은 입국·짐 찾기, 기차는 내려서 나오기 */
+export const DEFAULT_STAY: Record<Place['kind'], number> = { flight: 30, train: 10, stay: 20, food: 60, sight: 60, shop: 45 }
+/**
+ * 앞 장소 시작 시각 + 체류 + 실제 이동 시간이 이번 장소 시각을 넘는 분. 5분 이하·모르면 0.
+ * (체류를 모르면 60분으로 본다 — 화면에서는 DEFAULT_STAY 로 종류별 값을 넘긴다)
+ */
+export function lateBy(prevTime: string | undefined, prevStay: number | undefined, legMin: number, time: string | undefined): number {
+  const a = hm(prevTime)
+  const b = hm(time)
+  if (a == null || b == null || b < a) return 0
+  const late = a + (prevStay ?? 60) + legMin - b
+  return late > 5 ? late : 0
 }
 
 // ───────── 영업 상태 ─────────

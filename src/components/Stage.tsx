@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { decodeLine, hoursLine, LEG_ICON, LEG_KO, openState, useDayInfo, type MoveMode } from '../dayInfo'
+import { decodeLine, DEFAULT_STAY, hoursLine, isOpenArea, lateBy, LEG_ICON, LEG_KO, openState, useDayInfo, type MoveMode } from '../dayInfo'
 import type { Leg } from '../ext'
 import { useBackLayer, useScrollLock } from '../nav'
 import type { TripStore } from '../store'
@@ -261,8 +261,12 @@ export default function Stage({
             const extra = x.details?.filter((t) => t.label || t.value) ?? []
             const leg = x.skipped ? undefined : info.legTo.get(x.id)
             const hrs = info.hours.get(x.id)
-            const st = x.skipped || x.done ? null : openState(hrs, d?.date ?? '', x.time)
+            const area = isOpenArea(x)
+            const st = x.skipped || x.done || area ? null : openState(hrs, d?.date ?? '', x.time)
             const hl = hoursLine(hrs, d?.date ?? '')
+            const prev = places.slice(0, i).reverse().find((y) => !y.skipped)
+            const prevStay = prev ? (prev.stayMin ?? DEFAULT_STAY[prev.kind]) : 0
+            const late = leg && prev && !x.done ? lateBy(prev.time, prevStay, leg.min, x.time) : 0
             const nextLeg = next ? info.legTo.get(next.id) : undefined
             return (
               <li
@@ -278,8 +282,9 @@ export default function Stage({
                 </span>
                 <div className="it-body">
                   {leg && (
-                    <p className="it-leg" title={leg.alt ? '대중교통 경로를 못 받아 차 기준 시간이에요' : `${LEG_KO[leg.mode]} 기준(구글)`}>
+                    <p className={`it-leg${late ? ' is-late' : ''}`} title={leg.alt ? '대중교통 경로를 못 받아 차 기준 시간이에요' : `${LEG_KO[leg.mode]} 기준(구글)`}>
                       {legText(leg)}
+                      {late > 0 && ` · ${late}분 늦을 수 있어요`}
                     </p>
                   )}
                   <button
@@ -297,6 +302,7 @@ export default function Stage({
                     {x.skipped && <span className="it-state is-skip">건너뜀</span>}
                     {!hasPos(x) && <span className="it-state is-nopos">지도 위치 없음</span>}
                     {st && st !== 'open' && <span className={`it-state is-${st === 'outside' ? 'warn' : 'bad'}`}>{OPEN_KO[st]}</span>}
+                    {late > 0 && <span className="it-state is-warn">이동 빠듯</span>}
                     <span className="it-chev" aria-hidden>
                       {open ? '▴' : '›'}
                     </span>
@@ -304,7 +310,13 @@ export default function Stage({
                   {open && (
                     <div className="it-card">
                       {x.stayMin != null && <p className="it-stay">🕒 예정 체류 {x.stayMin}분</p>}
-                      {hl && (
+                      {late > 0 && prev && (
+                        <p className="it-hours is-warn">
+                          앞 일정({prev.time} · {prev.stayMin != null ? '체류' : '체류 약'} {prevStay}분)이 끝나고 이동 {leg!.min}분이 걸려 {late}분쯤 늦을 수 있어요. 시각이나 체류를 조정해 보세요.
+                        </p>
+                      )}
+                      {hl && area && <p className="it-hours">구글 등록 시간 {hl} · 거리·해변은 가게마다 달라요</p>}
+                      {hl && !area && (
                         <p className={`it-hours${st === 'closed' || st === 'shut' ? ' is-bad' : st === 'outside' ? ' is-warn' : ''}`}>
                           영업 {hl}
                           {st === 'outside' && x.time ? ` · ${x.time} 도착이면 문 닫았을 수 있어요` : ''}

@@ -1,3 +1,4 @@
+import { readUndo, writeUndo } from './undoStore'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { localBackend, sheetBackend, type Backend } from './api'
 import type { TripMeta } from './library'
@@ -152,6 +153,15 @@ export function useTrip(meta: TripMeta) {
   const clearNotice = useCallback(() => setNotice(''), [])
   const ref = useRef<Cache | null>(null)
   const undo = useRef<Trip[]>([])
+  /** 되돌리기 기록이 맞춰진 시트 버전(다른 사람이 고쳐 버전이 바뀌면 기록을 버린다) */
+  const undoV = useRef<number | undefined>(undefined)
+  const keepUndo = useCallback(() => writeUndo(cacheKey, undo.current, undoV.current), [cacheKey])
+  const dropUndo = useCallback(() => {
+    if (!undo.current.length) return
+    undo.current = []
+    setUndoCount(0)
+    writeUndo(cacheKey, [])
+  }, [cacheKey])
   const timer = useRef<number | undefined>(undefined)
   const busy = useRef(false)
 
@@ -185,6 +195,8 @@ export function useTrip(meta: TripMeta) {
           const latest = ref.current!
           const stillDirty = !same(latest.trip, sending)
           commit({ trip: latest.trip, base: sending, version: r.version, dirty: stillDirty })
+          undoV.current = r.version
+          keepUndo()
           setState(stillDirty ? 'pending' : 'saved')
           setError('')
           if (stillDirty) timer.current = window.setTimeout(() => void flush(), 300)
@@ -195,6 +207,7 @@ export function useTrip(meta: TripMeta) {
         const merged = mergeTrips(cur.base, ref.current!.trip, theirs)
         cur = { trip: merged, base: theirs, version: r.version, dirty: true }
         commit(cur)
+        dropUndo()
         setNotice('다른 사람이 고친 내용과 합쳤어요.')
       }
       throw new Error('저장이 계속 겹쳐요. 잠시 뒤 다시 시도해 주세요.')
@@ -204,7 +217,7 @@ export function useTrip(meta: TripMeta) {
     } finally {
       busy.current = false
     }
-  }, [backend, commit, norm])
+  }, [backend, commit, norm, keepUndo, dropUndo])
 
   const schedule = useCallback(() => {
     window.clearTimeout(timer.current)
@@ -223,21 +236,24 @@ export function useTrip(meta: TripMeta) {
         undo.current.push(c.trip)
         if (undo.current.length > UNDO_MAX) undo.current.shift()
         setUndoCount(undo.current.length)
+        undoV.current = c.version
+        keepUndo()
       }
       commit({ ...c, trip: next, dirty: true })
       schedule()
     },
-    [commit, schedule, norm],
+    [commit, schedule, norm, keepUndo],
   )
 
   const undoLast = useCallback(() => {
     const prev = undo.current.pop()
     setUndoCount(undo.current.length)
+    keepUndo()
     if (prev && ref.current) {
       commit({ ...ref.current, trip: prev, dirty: true })
       schedule()
     }
-  }, [commit, schedule])
+  }, [commit, schedule, keepUndo])
 
   // ── 처음 불러오기 ──
   const pull = useCallback(
@@ -249,11 +265,13 @@ export function useTrip(meta: TripMeta) {
           // 저장 안 된 내 변경이 있으면 합친다
           if (r.trip) {
             const theirs = norm(r.trip)
+            if (r.version !== c.version) dropUndo()
             commit({ ...c, trip: mergeTrips(c.base, c.trip, theirs), base: theirs, version: r.version })
           }
           void flush()
         } else {
           const t = r.trip ?? sampleTrip()
+          if (r.version !== undoV.current) dropUndo()
           commit({ trip: t, base: r.trip ?? t, version: r.version, dirty: false })
           setState('saved')
         }
@@ -270,7 +288,7 @@ export function useTrip(meta: TripMeta) {
         }
       }
     },
-    [backend, commit, flush, norm],
+    [backend, commit, flush, norm, dropUndo],
   )
 
   useEffect(() => {
@@ -279,6 +297,13 @@ export function useTrip(meta: TripMeta) {
       // 구형 캐시도 여기서 새 형식으로 맞춘다(저장 대기 중인 변경은 그대로 남는다)
       const c = { ...cached, trip: norm(cached.trip), base: norm(cached.base) }
       ref.current = c
+      // 지난번에 남긴 되돌리기 기록(같은 버전에서 남긴 것만)
+      const kept = readUndo<Trip>(cacheKey)
+      if (kept.list.length && kept.v === c.version) {
+        undo.current = kept.list
+        undoV.current = kept.v
+        setUndoCount(kept.list.length)
+      }
       setTripState(c.trip)
       setState(c.dirty ? 'pending' : 'saved')
     }

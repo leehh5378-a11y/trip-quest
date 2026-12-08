@@ -1,11 +1,14 @@
 import type { Draft, DraftItem } from '../library'
 import { draftWindows } from '../library'
 import { dayBudget, fmtMin, itemToCand, km } from './engine'
+import { isOpenArea, openState } from '../dayInfo'
+import type { Hours, Leg as RealLeg } from '../ext'
 
 /**
  * 전체 일정 검토(07단계): 담은 순서·체류·시각으로 그 날 방문 시각 초안을 만든다.
  * - 사용자가 정한 시각(예약 등)은 고정, 나머지는 '예상'.
- * - 실제 경로 조회는 하지 않는다. 이동은 직선거리로 잡은 '여유(추정)'이고 화면에도 추정으로 표시한다.
+ * - 이동: 구글 실제 이동 시간(real)을 받았으면 그 값 + 여유 5분, 못 받았으면 직선거리로 잡은 '여유(추정)'.
+ * - 영업시간(real.hours)을 받았으면 그 날 휴무·영업시간 밖 도착을 경고한다(거리·해변 같은 곳은 제외).
  * - error: 항공 시각처럼 확실한 정보와 부딪힘(확정 전에 고쳐야 함). warn: 추정 때문에 생긴 경고(그대로 확정 가능).
  */
 export type Sev = 'error' | 'warn'
@@ -14,12 +17,20 @@ export interface Issue {
   text: string
 }
 export interface Leg {
-  /** 직선거리(km). 위치를 모르면 없음 */
+  /** 직선거리(km), 실제 경로면 길 거리. 위치를 모르면 없음 */
   km?: number
-  /** 일정 계산에 잡은 이동 여유(분, 추정) */
+  /** 일정 계산에 잡은 이동 여유(분) */
   min: number
   mode: string
+  /** 구글 실제 이동 시간(분). 있으면 추정이 아님 */
+  real?: number
 }
+/** 초안 항목 ID → 구글에서 받은 구간·영업시간 */
+export interface RealInfo {
+  legTo: Map<string, RealLeg>
+  hours: Map<string, Hours>
+}
+const REAL_MODE: Record<RealLeg['mode'], string> = { walk: '도보', drive: '차', transit: '대중교통' }
 export interface Row {
   item: DraftItem
   start: number
@@ -64,7 +75,7 @@ export function legFor(a: DraftItem, b: DraftItem, transport: Draft['transport']
   return { km: d, min: Math.min(180, r5(min)), mode: MODE[t] }
 }
 
-export function planDay(d: Draft, di: number): DayPlan {
+export function planDay(d: Draft, di: number, real?: RealInfo): DayPlan {
   const day = d.days[di]
   const n = d.days.length
   const b = dayBudget(d, di, day.items.map(itemToCand))
@@ -80,7 +91,12 @@ export function planDay(d: Draft, di: number): DayPlan {
   day.items.forEach((it, i) => {
     const rowIssues: Issue[] = []
     const stay = it.stayMin ?? 60
-    const leg = i ? legFor(day.items[i - 1], it, d.transport) : undefined
+    const rl = i ? real?.legTo.get(it.id) : undefined
+    const leg: Leg | undefined = !i
+      ? undefined
+      : rl
+        ? { km: rl.km, min: r5(rl.min + 5), mode: (rl.alt ? '차' : REAL_MODE[rl.mode]) + '(구글)', real: rl.min }
+        : legFor(day.items[i - 1], it, d.transport)
     const earliest = leg ? t + leg.min : t
     const fixedAt = toMin(it.time)
     let start = earliest
@@ -98,7 +114,16 @@ export function planDay(d: Draft, di: number): DayPlan {
         sev: 'warn',
         text: di === n - 1 && w.last ? `귀국 준비 시간(${fmtMin(b.end)}쯤)과 겹쳐요. (추정)` : `하루 끝(${fmtMin(b.end)})을 넘겨요. (추정)`,
       })
-    if (leg?.km != null && leg.km > 25) rowIssues.push({ sev: 'warn', text: `앞 장소와 직선 ${Math.round(leg.km)}km라 같은 날 다니기 어려워요. 다른 날로 옮기는 걸 권해요.` })
+    const hrs = real?.hours.get(it.id)
+    if (hrs && !isOpenArea(it)) {
+      const st = openState(hrs, day.date, fmtMin(start))
+      if (st === 'shut') rowIssues.push({ sev: 'warn', text: '구글에 휴업·폐업으로 나와요. 다른 곳을 권해요.' })
+      else if (st === 'closed') rowIssues.push({ sev: 'warn', text: '구글에 이 날 휴무로 나와요. 다른 날로 옮기는 걸 권해요.' })
+      else if (st === 'outside') rowIssues.push({ sev: 'warn', text: `${fmtMin(start)} 도착이면 영업시간 밖일 수 있어요.` })
+    }
+    if (leg?.real != null) {
+      if (leg.real > 90) rowIssues.push({ sev: 'warn', text: `앞 장소에서 이동 ${leg.real}분(구글)이라 같은 날 다니기 어려워요. 다른 날로 옮기는 걸 권해요.` })
+    } else if (leg?.km != null && leg.km > 25) rowIssues.push({ sev: 'warn', text: `앞 장소와 직선 ${Math.round(leg.km)}km라 같은 날 다니기 어려워요. 다른 날로 옮기는 걸 권해요.` })
     else if (leg?.km != null && leg.km > 12) rowIssues.push({ sev: 'warn', text: `앞 장소와 직선 ${Math.round(leg.km)}km예요. 이동시간을 길찾기로 확인해 주세요.` })
     plan.rows.push({ item: it, start, end, stay, fixed: fixedAt != null, leg, issues: rowIssues })
     t = Math.max(t, end)
@@ -113,16 +138,16 @@ export function planDay(d: Draft, di: number): DayPlan {
   return plan
 }
 
-export function planAll(d: Draft): DayPlan[] {
-  return d.days.map((_, i) => planDay(d, i))
+export function planAll(d: Draft, real?: RealInfo): DayPlan[] {
+  return d.days.map((_, i) => planDay(d, i, real))
 }
 
 export const issuesOf = (p: DayPlan) => [...p.issues, ...p.rows.flatMap((r) => r.issues)]
 export const countIssues = (plans: DayPlan[], sev: Sev) => plans.reduce((s, p) => s + issuesOf(p).filter((x) => x.sev === sev).length, 0)
 
 /** 확정할 때 쓸 방문 시각: 정한 시각은 그대로, 나머지는 예상 시각 */
-export function plannedTimes(d: Draft): Map<string, string> {
+export function plannedTimes(d: Draft, real?: RealInfo): Map<string, string> {
   const out = new Map<string, string>()
-  planAll(d).forEach((p) => p.rows.forEach((r) => out.set(r.item.id, r.item.time || fmtMin(r.start))))
+  planAll(d, real).forEach((p) => p.rows.forEach((r) => out.set(r.item.id, r.item.time || fmtMin(r.start))))
   return out
 }

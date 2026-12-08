@@ -5695,3 +5695,8 @@ html.kb-open .d2-bottom {
   padding-left: 88px;
   padding-right: 88px;
 }
+
+/* 실제 이동 시간이 일정 간격보다 길 때 */
+.it-leg.is-late {
+  color: #9a5b00;
+}
