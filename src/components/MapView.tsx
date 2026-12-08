@@ -45,6 +45,7 @@ export default function MapView({
   onPick,
   className = '',
   example = false,
+  route,
 }: {
   places: Place[]
   active: number
@@ -52,6 +53,8 @@ export default function MapView({
   className?: string
   /** 예시 일정(실제 동선 아님) */
   example?: boolean
+  /** 실제 길(구글 경로선). 있으면 직선 대신 이 선을 그린다 */
+  route?: [number, number][]
 }) {
   const pts = useMemo(() => places.map((p, i) => ({ p, i })).filter(({ p }) => hasPos(p)), [places])
   const line = pts.map(({ p }) => [p.lat!, p.lng!] as [number, number])
@@ -87,7 +90,8 @@ export default function MapView({
   const missing = places.length - pts.length
   const caption = (
     <p className="map-cap">
-      {engine === 'google' ? '지도: Google' : engine === 'osm' ? '지도: OpenStreetMap' : ''} · 선은 순서대로 직선으로 이은 {example ? '예시 동선' : '동선'}이에요(실제 길 아님)
+      {engine === 'google' ? '지도: Google' : engine === 'osm' ? '지도: OpenStreetMap' : ''} ·{' '}
+      {route?.length ? '선은 구글 경로(실제 길)예요' : `선은 순서대로 직선으로 이은 ${example ? '예시 동선' : '동선'}이에요(실제 길 아님)`}
       {missing > 0 && ` · 위치 없는 ${missing}곳은 지도에 없어요`}
     </p>
   )
@@ -95,7 +99,7 @@ export default function MapView({
   if (engine === 'google')
     return (
       <>
-        <GoogleMap pts={pts} active={active} onPick={onPick} className={className} />
+        <GoogleMap pts={pts} active={active} onPick={onPick} className={className} route={route} />
         {caption}
       </>
     )
@@ -107,7 +111,7 @@ export default function MapView({
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       />
-      <Polyline positions={line} pathOptions={{ color: '#1B1640', weight: 4, dashArray: '2 10', lineCap: 'round', className: 'route-flow' }} />
+      <Polyline positions={route?.length ? route : line} pathOptions={{ color: '#1B1640', weight: 4, dashArray: '2 10', lineCap: 'round', className: 'route-flow' }} />
       {pts.map(({ p, i }) => (
         <Marker
           key={p.id}

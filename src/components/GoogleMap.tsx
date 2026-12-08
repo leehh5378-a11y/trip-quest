@@ -7,11 +7,14 @@ export default function GoogleMap({
   active,
   onPick,
   className = '',
+  route,
 }: {
   pts: { p: Place; i: number }[]
   active: number
   onPick: (i: number) => void
   className?: string
+  /** 실제 길(있으면 직선 대신) */
+  route?: [number, number][]
 }) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<google.maps.Map | null>(null)
@@ -37,7 +40,7 @@ export default function GoogleMap({
   }, [])
 
   // 핀·경로 다시 그리기
-  const key = JSON.stringify(pts.map(({ p, i }) => [p.id, p.lat, p.lng, p.kind, !!p.done, !!p.skipped, i === active]))
+  const key = JSON.stringify(pts.map(({ p, i }) => [p.id, p.lat, p.lng, p.kind, !!p.done, !!p.skipped, i === active])) + (route?.length ?? 0)
   useEffect(() => {
     const m = map.current
     if (!m) return
@@ -64,7 +67,7 @@ export default function GoogleMap({
     line.current?.setMap(null)
     line.current = new google.maps.Polyline({
       map: m,
-      path: pts.map(({ p }) => ({ lat: p.lat!, lng: p.lng! })),
+      path: route?.length ? route.map(([lat, lng]) => ({ lat, lng })) : pts.map(({ p }) => ({ lat: p.lat!, lng: p.lng! })),
       strokeOpacity: 0,
       icons: routeIcons(0),
     })

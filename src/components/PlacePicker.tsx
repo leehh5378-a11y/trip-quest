@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import { addItem, applyDayRefresh, moveInDay, moveToDay, previewDayRefresh, removeItem, toggleFixed, type DayPlanPreview } from '../draftOps'
-import { blogSearchUrl, checkPlace, extReady } from '../ext'
+import { blogSearchUrl, checkPlace, extReady, searchPlaces } from '../ext'
 import { tripLength, type Draft, type DraftItem, type Orphan } from '../library'
 import { useBackLayer, useScrollLock } from '../nav'
 import { CATS, catKo, type Cat } from '../recs/cats'
-import { candToItem, dayBudget, directionsUrl, fmtMin, itemToCand, km, mergeCands, oursFor, rank, type Cand, type Ranked } from '../recs/engine'
-import { loadedExt, useExtCands } from '../recs/useCands'
+import { candToItem, closedOn, dayBudget, directionsUrl, fmtMin, fromExt, itemToCand, km, mergeCands, normName, oursFor, rank, type Cand, type Ranked } from '../recs/engine'
+import { loadedExt, rememberExt, useExtCands } from '../recs/useCands'
 import { regionById } from '../regions'
 import { newId } from '../types'
 import { shortDate } from '../util'
@@ -27,6 +27,9 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
   const [shown, setShown] = useState(PAGE)
   const [sheet, setSheet] = useState<'' | 'list' | 'add'>('')
   const [undo, setUndo] = useState<{ d: Draft; what: string }[]>([])
+  const [q, setQ] = useState('')
+  const [found, setFound] = useState<{ q: string; busy: boolean; items: Cand[]; msg: string } | null>(null)
+  const askId = useRef(0)
   /** 연타 막기: 같은 카드를 0.7초 안에 다시 누르면 무시(담자마자 빠지지 않게) */
   const lastTap = useRef({ id: '', t: 0 })
   useBackLayer(true, onBack)
@@ -99,6 +102,44 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
     if (it) edit(removeItem(d, di, it.id), `${c.name} 빼기`)
     else edit(addItem(d, di, candToItem(c, newId())), `${c.name} 담기`)
   }
+  /** 이름·동네로 찾기: 우리 자료·불러온 구글 후보에서 먼저, 연결돼 있으면 구글에서도(최대 10곳) */
+  const runSearch = async () => {
+    const word = q.trim()
+    if (!word) return
+    const id = ++askId.current
+    const n = normName(word)
+    const pool = mergeCands(ours, loadedExt(d.regionId))
+    const local = pool.filter((c) => [c.name, c.ja ?? '', c.areaKo, ...c.tags].some((t) => t && normName(t).includes(n)))
+    const can = extReady() && navigator.onLine
+    setFound({ q: word, busy: can, items: local, msg: '' })
+    if (!can) {
+      if (!local.length) setFound({ q: word, busy: false, items: [], msg: extReady() ? '오프라인이라 우리 자료에서만 찾았어요.' : '우리 자료에 없어요. 구글 시트에 연결하면 구글에서도 찾아요. [직접 추가]로 넣을 수도 있어요.' })
+      return
+    }
+    try {
+      const raw = await searchPlaces(`${cityKo} ${word}`)
+      const ext = raw.map((x) => fromExt(x, d.regionId)).filter((x): x is Cand => !!x)
+      rememberExt(d.regionId, word, ext)
+      if (id !== askId.current) return
+      const items = mergeCands(local, ext)
+      setFound({ q: word, busy: false, items, msg: items.length ? '' : '찾지 못했어요. 철자를 바꾸거나 [직접 추가]로 넣어 주세요.' })
+    } catch (e) {
+      if (id !== askId.current) return
+      setFound({ q: word, busy: false, items: local, msg: `구글 검색을 못 했어요 — ${(e as Error).message}` })
+    }
+  }
+  const foundView: Ranked[] = (found?.items ?? []).map((c) => {
+    const closed = c.google ? closedOn(c.google.hours, day.date) : null
+    const cp = posOf(c)
+    return {
+      c,
+      score: 0,
+      reasons: [],
+      checks: closed ? ['이 날 휴무예요(구글 영업시간)'] : [],
+      otherDays: placed.get(c.id) ?? [],
+      dist: base && cp ? km(cp, base) : undefined,
+    }
+  })
   const len = tripLength(d)
   const date = new Date(day.date + 'T12:00:00')
   const reorphans = (d.orphans ?? []).filter((o) => o.why === 'dates')
@@ -174,6 +215,40 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
           </button>
         </div>
 
+        <form
+          className="pp-search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void runSearch()
+          }}
+        >
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="가고 싶은 곳 찾기 (예: 코우리섬, 이치란)" aria-label="장소 이름이나 동네로 찾기" enterKeyHint="search" />
+          <button className="btn btn-sm btn-ink" disabled={!q.trim()}>
+            찾기
+          </button>
+        </form>
+
+        {found ? (
+          <section className="pp-found" aria-live="polite">
+            <div className="pp-found-head">
+              <b>
+                ‘{found.q}’ 찾은 곳 {found.items.length}곳{found.busy ? ' · 구글에서 더 찾는 중…' : ''}
+              </b>
+              <button className="link-btn" onClick={() => (setFound(null), setQ(''))}>
+                ✕ 닫고 추천 보기
+              </button>
+            </div>
+            {found.msg && <p className="note">{found.msg}</p>}
+            <div className="pp-list">
+              {foundView.map((r) => (
+                <PlaceCard key={r.c.id} r={r} on={inDay.has(r.c.id)} onToggle={() => toggle(r.c)} region={cityKo} from={from} transport={d.transport} />
+              ))}
+            </div>
+            {found.items.some((c) => c.google) && <p className="attrib">Google 지도 장소 정보</p>}
+          </section>
+        ) : (
+        <>
         <div className="pp-seg" role="tablist" aria-label="분류">
           {CATS.map((c) => (
             <button key={c.id} role="tab" aria-selected={cat === c.id} className={cat === c.id ? 'is-on' : ''} onClick={() => (setCat(c.id), setSub('all'), setShown(PAGE))}>
@@ -224,6 +299,8 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
           </button>
         )}
         {ext.kind === 'ok' && ext.items.length > 0 && <p className="attrib">Google 지도 장소 정보{ext.naver ? ' · 블로그 수: 네이버 검색' : ''}</p>}
+        </>
+        )}
       </section>
 
       <div className="d2-bottom">

@@ -148,3 +148,42 @@ export function extToPlace(p: ExtPlace, region: string): Place {
     naverUrl: blogSearchUrl(`${p.name} ${region}`),
   }
 }
+
+/** 이름으로 찾기(최대 10곳). 예전 서버(검색 없음)는 한 곳만 찾는 check 로 대신한다 */
+export async function searchPlaces(q: string): Promise<ExtPlace[]> {
+  const r = await get<{ items?: ExtPlace[] }>({ action: 'search', q })
+  if (Array.isArray(r.items)) return r.items
+  const p = await checkPlace(q)
+  return p ? [p] : []
+}
+
+/** 하루 정보(서버 dayinfo): 구간별 실제 이동 시간, 장소별 영업시간 */
+export interface Leg {
+  min: number
+  km: number
+  mode: 'walk' | 'drive' | 'transit'
+  /** 대중교통 경로가 없어 차 기준으로 받은 값 */
+  alt?: 'drive'
+  /** 구글 인코딩 경로선 */
+  line: string
+}
+export interface Hours {
+  id: string
+  status: string
+  /** 요일별 글(구글 표기) */
+  hours: string[]
+  /** [요일(0=일), 시, 분] 열고 닫는 시각. 닫는 시각 없으면 24시간 */
+  periods: { o: [number, number, number] | null; c: [number, number, number] | null }[]
+}
+export interface DayInfoRes {
+  legs: (Leg | null)[]
+  places: (Hours | null)[]
+  errors: { hours?: string; route?: string }
+}
+export type DayPt = { n: string; lat: number | null; lng: number | null; g?: string }
+
+export async function fetchDayInfo(pts: DayPt[], mode: 'car' | 'transit'): Promise<DayInfoRes> {
+  const r = await get<Partial<DayInfoRes>>({ action: 'dayinfo', pts: JSON.stringify(pts), mode })
+  if (!Array.isArray(r.legs) || !Array.isArray(r.places)) throw new Error('서버(Apps Script)를 새 버전으로 올려야 이동 시간·영업시간이 나와요.')
+  return { legs: r.legs, places: r.places, errors: r.errors ?? {} }
+}

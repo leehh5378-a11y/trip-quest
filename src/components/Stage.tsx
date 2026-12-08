@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { decodeLine, hoursLine, LEG_ICON, LEG_KO, openState, useDayInfo, type MoveMode } from '../dayInfo'
+import type { Leg } from '../ext'
 import { useBackLayer, useScrollLock } from '../nav'
 import type { TripStore } from '../store'
 import { kindInfo, VOUCHER_KINDS, type Place, type Trip, type Voucher } from '../types'
@@ -27,6 +29,11 @@ const EXTRA: Record<Place['kind'], string> = {
   train: '이동·승차권',
 }
 const MAP_KEY = 'tq.mapOpen'
+const NO_PLACES: Place[] = []
+/** 섬·시골은 차가 기본(렌터카), 나머지는 대중교통 */
+const CAR_FIRST = new Set(['okinawa', 'ishigaki', 'miyakojima'])
+const OPEN_KO = { closed: '이 날 휴무', outside: '영업시간 밖', shut: '휴업·폐업' } as const
+const legText = (l: Leg) => `${LEG_ICON[l.mode]} ${l.alt ? '차로 ' : ''}${l.min}분${l.km >= 0.1 ? ` · ${l.km}km` : ''}`
 
 export default function Stage({
   store,
@@ -51,7 +58,7 @@ export default function Stage({
   onBook: () => void
 }) {
   const d = trip.days[day]
-  const places = d?.places ?? []
+  const places = d?.places ?? NO_PLACES
   const p = places[quest]
   const [openId, setOpenId] = useState<string>(p?.id ?? '')
   const [stamp, setStamp] = useState('')
@@ -62,6 +69,30 @@ export default function Stage({
   const [voucher, setVoucher] = useState<Voucher | null>(null)
   const [replaceId, setReplaceId] = useState('')
   const [toast, setToast] = useState<{ text: string; t: number } | null>(null)
+  const moveKey = `tq.move.${store.meta.id}`
+  const [mode, setModeState] = useState<MoveMode>(() => {
+    const v = localStorage.getItem(moveKey)
+    return v === 'car' || v === 'transit' ? v : CAR_FIRST.has(trip.regionId ?? '') ? 'car' : 'transit'
+  })
+  const setMode = (m: MoveMode) => {
+    localStorage.setItem(moveKey, m)
+    setModeState(m)
+  }
+  const info = useDayInfo(places, mode)
+  // 실제 길: 위치 있는 장소끼리, 구간마다 구글 경로선(없으면 그 구간만 직선)
+  const route = useMemo(() => {
+    const live = places.filter((x) => !x.skipped && hasPos(x))
+    let real = false
+    const out: [number, number][] = []
+    live.forEach((x, i) => {
+      const l = info.legTo.get(x.id)
+      if (i > 0 && l?.line) {
+        real = true
+        out.push(...decodeLine(l.line))
+      } else out.push([x.lat!, x.lng!])
+    })
+    return real ? out : undefined
+  }, [places, info])
   const rows = useRef(new Map<string, HTMLLIElement>())
   const lastStamp = useRef({ id: '', t: 0 })
   useBackLayer(cleared, () => setCleared(false))
@@ -200,13 +231,22 @@ export default function Stage({
             <button className="link-btn" aria-expanded={mapOpen} onClick={toggleMap}>
               {mapOpen ? '지도 접기 ▴' : '지도 펼치기 ▾'}
             </button>
+            <div className="it-mode" role="radiogroup" aria-label="이동 수단">
+              {(['transit', 'car'] as const).map((m) => (
+                <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'is-on' : ''} onClick={() => setMode(m)}>
+                  {m === 'car' ? '🚗 차' : '🚃 대중교통'}
+                </button>
+              ))}
+            </div>
             {mapOpen && (
-              <button className="btn btn-sm btn-paper2" onClick={() => setBigMap(true)}>
-                ⛶ 지도 확대
+              <button className="btn btn-sm btn-paper2" onClick={() => setBigMap(true)} aria-label="지도 확대">
+                ⛶
               </button>
             )}
           </div>
-          {mapOpen && !bigMap && <MapView places={places} active={quest} onPick={(i) => pick(i, true)} example={trip.routeIsExample} />}
+          {mapOpen && !bigMap && <MapView places={places} active={quest} onPick={(i) => pick(i, true)} example={trip.routeIsExample} route={route} />}
+          {(info.status === 'error' || info.msg) && <p className="map-cap is-warn">이동 시간·영업시간: {info.msg}</p>}
+          {info.status === 'loading' && <p className="map-cap">이동 시간·영업시간 불러오는 중…</p>}
         </div>
       )}
 
@@ -219,6 +259,11 @@ export default function Stage({
             const vs = (trip.vouchers ?? []).filter((v) => v.placeId === x.id)
             const free = (trip.vouchers ?? []).filter((v) => !v.placeId || !placeIds.has(v.placeId))
             const extra = x.details?.filter((t) => t.label || t.value) ?? []
+            const leg = x.skipped ? undefined : info.legTo.get(x.id)
+            const hrs = info.hours.get(x.id)
+            const st = x.skipped || x.done ? null : openState(hrs, d?.date ?? '', x.time)
+            const hl = hoursLine(hrs, d?.date ?? '')
+            const nextLeg = next ? info.legTo.get(next.id) : undefined
             return (
               <li
                 key={x.id}
@@ -232,6 +277,11 @@ export default function Stage({
                   {x.done ? '✓' : x.skipped ? '–' : i + 1}
                 </span>
                 <div className="it-body">
+                  {leg && (
+                    <p className="it-leg" title={leg.alt ? '대중교통 경로를 못 받아 차 기준 시간이에요' : `${LEG_KO[leg.mode]} 기준(구글)`}>
+                      {legText(leg)}
+                    </p>
+                  )}
                   <button
                     className="it-line"
                     aria-expanded={open}
@@ -246,6 +296,7 @@ export default function Stage({
                     {x.done && <span className="it-state">도장 받음</span>}
                     {x.skipped && <span className="it-state is-skip">건너뜀</span>}
                     {!hasPos(x) && <span className="it-state is-nopos">지도 위치 없음</span>}
+                    {st && st !== 'open' && <span className={`it-state is-${st === 'outside' ? 'warn' : 'bad'}`}>{OPEN_KO[st]}</span>}
                     <span className="it-chev" aria-hidden>
                       {open ? '▴' : '›'}
                     </span>
@@ -253,6 +304,13 @@ export default function Stage({
                   {open && (
                     <div className="it-card">
                       {x.stayMin != null && <p className="it-stay">🕒 예정 체류 {x.stayMin}분</p>}
+                      {hl && (
+                        <p className={`it-hours${st === 'closed' || st === 'shut' ? ' is-bad' : st === 'outside' ? ' is-warn' : ''}`}>
+                          영업 {hl}
+                          {st === 'outside' && x.time ? ` · ${x.time} 도착이면 문 닫았을 수 있어요` : ''}
+                        </p>
+                      )}
+                      {st === 'shut' && <p className="it-hours is-bad">구글에 휴업·폐업으로 나와요. 꼭 확인하세요.</p>}
                       {x.note && <p className="it-note">{x.note}</p>}
                       {x.photo && <Photo backend={store.backend} photoRef={x.photo} credit={x.photoCredit} className="quest-photo" alt={x.name} />}
                       {x.memo && (
@@ -292,6 +350,7 @@ export default function Stage({
                         <p className="it-next">
                           다음 · {next.time && <b className="num">{next.time} </b>}
                           {next.name}
+                          {nextLeg && <span className="it-next-leg"> · {legText(nextLeg)}</span>}
                           {hasPos(x) && hasPos(next) && (
                             <>
                               {' '}
@@ -380,6 +439,7 @@ export default function Stage({
         </div>
       )}
       {trip.routeIsExample && <p className="hint-sm it-foot">예시 일정이에요. 실제 이동 시간은 길찾기에서 확인하세요.</p>}
+      {info.legTo.size > 0 && <p className="attrib it-foot">이동 시간·영업시간: Google · 출발 시각·교통 상황에 따라 달라질 수 있어요</p>}
 
       {bigMap && (
         <div className="overlay it-bigmap" role="dialog" aria-modal="true" aria-label="지도 확대">
@@ -397,6 +457,7 @@ export default function Stage({
               active={quest}
               className="map-big"
               example={trip.routeIsExample}
+              route={route}
               onPick={(i) => {
                 setBigMap(false)
                 pick(i, true)

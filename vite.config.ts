@@ -10,7 +10,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      // 등록·새 버전 확인은 src/swUpdate.ts 가 한다(새 버전이 자리 잡으면 화면을 한 번 새로 불러옴)
       registerType: 'autoUpdate',
+      injectRegister: false,
       includeAssets: ['favicon.svg'],
       manifest: {
         name: '여행 퀘스트',
@@ -24,6 +26,9 @@ export default defineConfig({
         icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
       workbox: {
+        // 새 버전은 기다리지 않고 바로 자리 잡는다(injectRegister:false 라 직접 켜야 함). 화면 새로 불러오기는 swUpdate.ts
+        skipWaiting: true,
+        clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,webp}'],
         runtimeCaching: [
           {

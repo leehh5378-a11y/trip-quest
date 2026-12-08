@@ -40,6 +40,42 @@ export async function mockExt(params: Record<string, string>): Promise<unknown> 
       } satisfies ExtPlace,
     }
   }
+  if (params.action === 'search') {
+    // '오키나와 코우리' → 그 도시 근처에 이름이 들어간 가짜 후보 3곳
+    const q = (params.q ?? '').trim()
+    const c = regionFromName(q)
+    const name = c ? q.replace(c.ko, '').trim() : q
+    if (!c || !name) return { items: [] }
+    return {
+      items: ['', ' 전망대', ' 식당'].map((suf, i) => ({
+        id: `mock-srch-${hash(q)}-${i}`, name: name + suf, address: `${c.pref} (개발용 예시 주소)`, lat: c.lat + 0.01 * (i + 1), lng: c.lng + 0.008 * (i + 1),
+        rating: 4.1 + i / 10, reviews: 120 * (i + 1), type: i === 2 ? 'restaurant' : 'tourist_attraction', types: [], typeKo: i === 2 ? '음식점' : '관광 명소',
+        status: 'OPERATIONAL', openNow: null, hours: open(i === 1 ? 2 : -1), area: '', mock: true,
+        mapsUri: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(name + suf)}`,
+      }) satisfies ExtPlace),
+    }
+  }
+  if (params.action === 'dayinfo') {
+    // 이동: 직선거리로 지어낸 시간, 영업: 수요일 휴무 + 10~20시
+    const pts = JSON.parse(params.pts || '[]') as { n: string; lat: number | null; lng: number | null }[]
+    const car = params.mode === 'car'
+    const legs = pts.slice(1).map((b, i) => {
+      const a = pts[i]
+      if (a.lat == null || b.lat == null || a.lng == null || b.lng == null) return null
+      const km = Math.hypot((a.lat - b.lat) * 111, (a.lng - b.lng) * 91)
+      const walk = km < 1
+      return { min: Math.max(3, Math.round(walk ? km * 14 : car ? 6 + km * 2 : 12 + km * 4)), km: Math.round(km * 13) / 10, mode: walk ? 'walk' : car ? 'drive' : 'transit', line: '' }
+    })
+    const places = pts.map((p) =>
+      p.lat == null || !p.n
+        ? null
+        : {
+            id: 'mock-h-' + hash(p.n), status: 'OPERATIONAL', hours: open(hash(p.n) % 3 === 0 ? 2 : -1),
+            periods: [0, 1, 2, 3, 4, 5, 6].filter((d) => !(hash(p.n) % 3 === 0 && d === 3)).map((d) => ({ o: [d, 10, 0], c: [d, 20, 0] })),
+          },
+    )
+    return { legs, places, errors: {} }
+  }
   if (params.action !== 'popular') throw new Error('개발용 가짜 서버: 모르는 요청')
 
   const city = regionFromName(params.region)

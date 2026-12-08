@@ -53,6 +53,8 @@ function doGet(e) {
     if (p.action === 'apis') return json_(apis_());
     if (p.action === 'popular') return json_(popular_(p.region, p.cat));
     if (p.action === 'check') return json_({ place: check_(p.q) });
+    if (p.action === 'search') return json_({ items: search_(p.q) });
+    if (p.action === 'dayinfo') return json_(dayInfo_(p.pts, p.mode));
     return json_({ trip: readTrip_(), version: getVersion_() });
   } catch (err) {
     return json_({ error: String(err.message || err) });
@@ -504,6 +506,7 @@ function trashUnusedPhotos_(t) {
 //   NAVER_HUB_ID, NAVER_HUB_SECRET  NAVER API HUB 검색 API 키 (있으면 이쪽을 먼저 씀)
 //   NAVER_CLIENT_ID, NAVER_CLIENT_SECRET  예전 developers.naver.com 검색 API 키 (HUB 키가 없을 때)
 //   GOOGLE_DAILY_LIMIT (선택, 기본 150)  NAVER_DAILY_LIMIT (선택, 기본 3000)
+//   ROUTES_DAILY_LIMIT (선택, 기본 300)  이동 시간(Routes API). 같은 GOOGLE_PLACES_KEY 를 쓰므로 그 키에서 Routes API 를 켜야 한다.
 // 링크를 아는 누구나 부를 수 있으므로 하루 한도를 넘으면 멈춘다 (요금 폭탄 방지).
 var PLACE_FIELDS = [
   'places.id', 'places.displayName', 'places.formattedAddress', 'places.location',
@@ -567,6 +570,139 @@ function check_(q) {
   q = word_(q, 60);
   if (!q) throw new Error('장소 이름이 비어 있어요.');
   return cached_('chk2|' + q, function () { return placesSearch_(q, 1)[0] || null; });
+}
+
+/** 사용자가 이름으로 찾는 곳(최대 10곳, 일본 안쪽만) */
+function search_(q) {
+  q = word_(q, 60);
+  if (!q) throw new Error('찾을 이름을 적어 주세요.');
+  return cached_('srch1|' + q, function () {
+    return placesSearch_(q, 10).filter(function (x) {
+      return x.lat == null || (x.lat > 24 && x.lat < 46 && x.lng > 122 && x.lng < 154);
+    });
+  });
+}
+
+// ───────── 하루 정보: 실제 이동 시간(Routes API) + 영업시간(Places API) ─────────
+// pts: [{ n: 이름, lat, lng, g: 구글 장소 ID(있으면) }] 최대 15곳, mode: 'car' | 'transit'
+// 한 구간·한 장소씩 6시간 캐시. 이동 시간 한도는 ROUTES_DAILY_LIMIT(기본 300).
+var MAX_DAY_PTS = 15;
+function dayInfo_(ptsJson, mode) {
+  var pts;
+  try { pts = JSON.parse(String(ptsJson || '[]')); } catch (e) { throw new Error('장소 목록이 이상해요.'); }
+  if (!Array.isArray(pts)) throw new Error('장소 목록이 이상해요.');
+  pts = pts.slice(0, MAX_DAY_PTS).map(function (x) {
+    var lat = Number(x && x.lat), lng = Number(x && x.lng);
+    var ok = isFinite(lat) && isFinite(lng) && lat > 24 && lat < 46 && lng > 122 && lng < 154;
+    return { n: word_(x && x.n, 60), lat: ok ? lat : null, lng: ok ? lng : null, g: /^[A-Za-z0-9_-]{10,300}$/.test(String(x && x.g || '')) ? String(x.g) : '' };
+  });
+  mode = mode === 'car' ? 'car' : 'transit';
+  var legs = [], places = [], errors = {};
+  for (var i = 0; i < pts.length; i++) {
+    try { places.push(hoursOf_(pts[i])); } catch (e) { places.push(null); errors.hours = String(e.message || e); }
+    if (i === 0) continue;
+    try { legs.push(legOf_(pts[i - 1], pts[i], mode)); } catch (e) { legs.push(null); errors.route = String(e.message || e); }
+  }
+  return { legs: legs, places: places, errors: errors };
+}
+
+function placesKey_() {
+  var key = PropertiesService.getScriptProperties().getProperty('GOOGLE_PLACES_KEY');
+  if (!key) throw new Error('구글 장소 키가 아직 연결되지 않았어요.');
+  return key;
+}
+
+function hoursOf_(p) {
+  if (!p.g && (!p.n || p.lat == null)) return null;
+  return cached_('hrs1|' + (p.g || p.n + '|' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4)), function () {
+    var key = placesKey_();
+    var fields = 'id,displayName,businessStatus,regularOpeningHours.periods,regularOpeningHours.weekdayDescriptions';
+    var res, x;
+    quota_('G', 1, 'GOOGLE_DAILY_LIMIT', 150);
+    if (p.g) {
+      res = UrlFetchApp.fetch('https://places.googleapis.com/v1/places/' + encodeURIComponent(p.g) + '?languageCode=ko', {
+        headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': fields },
+        muteHttpExceptions: true,
+      });
+      if (res.getResponseCode() !== 200) return null;
+      x = JSON.parse(res.getContentText());
+    } else {
+      res = UrlFetchApp.fetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': fields.split(',').map(function (f) { return 'places.' + f; }).join(',') + ',places.location' },
+        payload: JSON.stringify({ textQuery: p.n, languageCode: 'ko', regionCode: 'JP', pageSize: 1, locationBias: { circle: { center: { latitude: p.lat, longitude: p.lng }, radius: 500 } } }),
+        muteHttpExceptions: true,
+      });
+      if (res.getResponseCode() !== 200) return null;
+      x = (JSON.parse(res.getContentText()).places || [])[0];
+      // 이름만 비슷한 먼 곳은 버린다(1km 넘게 떨어지면 다른 곳)
+      if (!x || !x.location || kmApart_(p.lat, p.lng, x.location.latitude, x.location.longitude) > 1) return null;
+    }
+    var h = x.regularOpeningHours || {};
+    return {
+      id: x.id || '',
+      status: x.businessStatus || '',
+      hours: h.weekdayDescriptions || [],
+      periods: (h.periods || []).map(function (q) {
+        return { o: q.open ? [q.open.day, q.open.hour || 0, q.open.minute || 0] : null, c: q.close ? [q.close.day, q.close.hour || 0, q.close.minute || 0] : null };
+      }),
+    };
+  });
+}
+
+function kmApart_(a, b, c, d) {
+  var dx = (b - d) * 111 * Math.cos(((a + c) / 2) * Math.PI / 180), dy = (a - c) * 111;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function legOf_(a, b, mode) {
+  if (a.lat == null || b.lat == null) return null;
+  var straight = kmApart_(a.lat, a.lng, b.lat, b.lng);
+  var travel = straight < 1 ? 'WALK' : mode === 'car' ? 'DRIVE' : 'TRANSIT';
+  var k = 'rt1|' + travel + '|' + a.lat.toFixed(5) + ',' + a.lng.toFixed(5) + '|' + b.lat.toFixed(5) + ',' + b.lng.toFixed(5);
+  return cached_(k, function () {
+    var r = route_(a, b, travel);
+    // 대중교통 경로를 못 받으면(일본은 구글 대중교통 경로가 안 나오는 곳이 많다) 차 기준으로라도 알려 준다
+    if (!r && travel === 'TRANSIT') {
+      r = route_(a, b, 'DRIVE');
+      if (r) r.alt = 'drive';
+    }
+    return r;
+  });
+}
+
+function route_(a, b, travel) {
+  quota_('R', 1, 'ROUTES_DAILY_LIMIT', 300);
+  var body = {
+    origin: { location: { latLng: { latitude: a.lat, longitude: a.lng } } },
+    destination: { location: { latLng: { latitude: b.lat, longitude: b.lng } } },
+    travelMode: travel,
+    languageCode: 'ko',
+    regionCode: 'JP',
+  };
+  if (travel === 'DRIVE') body.routingPreference = 'TRAFFIC_UNAWARE';
+  var res = UrlFetchApp.fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'X-Goog-Api-Key': placesKey_(), 'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline' },
+    payload: JSON.stringify(body),
+    muteHttpExceptions: true,
+  });
+  var code = res.getResponseCode();
+  if (code === 403) throw new Error('구글 키에 Routes API가 켜져 있지 않아요.');
+  if (code !== 200) {
+    Logger.log(res.getContentText().slice(0, 500));
+    throw new Error('이동 시간 조회 실패 (' + code + ')');
+  }
+  var r = (JSON.parse(res.getContentText()).routes || [])[0];
+  if (!r || !r.duration) return null;
+  return {
+    min: Math.max(1, Math.round(parseInt(r.duration, 10) / 60)),
+    km: Math.round((r.distanceMeters || 0) / 100) / 10,
+    mode: travel === 'WALK' ? 'walk' : travel === 'DRIVE' ? 'drive' : 'transit',
+    line: (r.polyline && r.polyline.encodedPolyline) || '',
+  };
 }
 
 function placesSearch_(query, size) {
@@ -668,7 +804,7 @@ function quota_(name, n, prop, def) {
   if (!lock.tryLock(10000)) throw new Error('잠시 뒤 다시 시도해 주세요.');
   try {
     var used = Number(props.getProperty(key) || 0);
-    if (used + n > max) throw new Error('오늘 ' + (name === 'G' ? '구글' : '네이버') + ' 조회 한도(' + max + ')를 다 썼어요. 내일 다시 해 주세요.');
+    if (used + n > max) throw new Error('오늘 ' + (name === 'G' ? '구글' : name === 'R' ? '이동 시간' : '네이버') + ' 조회 한도(' + max + ')를 다 썼어요. 내일 다시 해 주세요.');
     if (!used) props.getKeys().forEach(function (k) { if (k.indexOf('USE_' + name + '_') === 0 && k !== key) props.deleteProperty(k); });
     props.setProperty(key, String(used + n));
   } finally {

@@ -55,3 +55,8 @@ export function useExtCands(cityId: string, cityKo: string, cat: Cat): ExtState 
 export function loadedExt(cityId: string): Cand[] {
   return [...mem.entries()].filter(([k]) => k.startsWith(cityId + '|')).flatMap(([, v]) => v.items)
 }
+
+/** 이름 검색으로 받은 구글 후보도 '불러온 후보'에 넣어 둔다(담은 목록·다시 추천에서 이름·위치를 찾을 수 있게) */
+export function rememberExt(cityId: string, q: string, items: Cand[]) {
+  if (items.length) mem.set(`${cityId}|search:${q}`, { items, naver: false, mock: items.some((x) => x.google?.mock) })
+}
