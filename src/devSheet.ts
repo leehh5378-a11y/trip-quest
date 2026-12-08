@@ -4,7 +4,8 @@ import type { Trip } from './types'
 /**
  * 개발 전용 가짜 구글 시트(배포 ID 가 MOCK 로 시작할 때만, npm run dev 에서만).
  * 운영 시트를 건드리지 않고 공유 여행·충돌 병합·오프라인 재전송을 확인하려고 쓴다.
- * Apps Script 처럼 저장할 때 서버가 모르는 필드(여행·일차 ID, 경비 dayId, venueId)를 버리고 버전을 올린다.
+ * Apps Script 처럼 저장할 때 서버가 모르는 필드(여행·일차 ID, 경비 dayId)를 버리고 버전을 올린다.
+ * (2026-12 개편 Code.gs 부터 regionId·venueId·체류·소개·건너뜀·예약 시각/연결·도장은 서버도 보관)
  */
 const key = (id: string) => `tq.mock.sheet.${id}`
 const offline = () => localStorage.getItem('tq.mock.offline') === '1'
@@ -12,10 +13,8 @@ const offline = () => localStorage.getItem('tq.mock.offline') === '1'
 function strip(t: Trip): Trip {
   const c: Trip = JSON.parse(JSON.stringify(t))
   delete c.id
-  delete c.regionId
   c.days.forEach((d) => {
     delete d.id
-    d.places.forEach((p) => delete p.venueId)
   })
   c.expenses?.forEach((e) => delete e.dayId)
   return c

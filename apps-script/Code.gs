@@ -9,9 +9,12 @@
  *  - 설정: 항목 | 값
  *  - 날짜: 순서 | 날짜 | 제목
  *  - 일정: ID | 날짜순서 | 시간 | 종류 | 이름 | 현지어 | 메모 | 위도 | 경도 | 주소 | 상세 | 지도링크 | 네이버링크 | 사진 | 사진출처 | 방문
+ *          | 체류분 | 소개 | 건너뜀 | 명소ID   ← 2026-12 개편에서 뒤에 추가(예전 시트는 빈 칸으로 읽음)
  *  - 경비: ID | 날짜순서(0=여행 전) | 항목 | 금액 | 통화 | 분류 | 낸 사람 | 나눌 사람 | 메모
  *  - 준비물: ID | 묶음 | 내용 | 완료
- *  - 바우처: ID | 종류 | 이름 | 날짜 | 예약번호 | 메모 | 링크 | 파일
+ *  - 바우처: ID | 종류 | 이름 | 날짜 | 예약번호 | 메모 | 링크 | 파일 | 시각 | 연결일정
+ *  - 도장: 장소ID | 여행ID | 명소ID | 이름 | 종류 | 도안 | 일정시각 | 찍은시각 | 날짜 | 일차ID
+ *  - 설정에 '지역ID' 항목 추가
  *
  * 시트에서 직접 고쳐도 onEdit 가 버전을 올려서 앱이 새로 불러온다.
  */
@@ -19,14 +22,17 @@
 var SHEET_SETTINGS = '설정';
 var SHEET_DAYS = '날짜';
 var SHEET_PLACES = '일정';
-var PLACE_HEADERS = ['ID', '날짜순서', '시간', '종류', '이름', '현지어', '메모', '위도', '경도', '주소', '상세', '지도링크', '네이버링크', '사진', '사진출처', '방문'];
+var PLACE_HEADERS = ['ID', '날짜순서', '시간', '종류', '이름', '현지어', '메모', '위도', '경도', '주소', '상세', '지도링크', '네이버링크', '사진', '사진출처', '방문', '체류분', '소개', '건너뜀', '명소ID'];
 var KINDS = ['flight', 'train', 'stay', 'food', 'sight', 'shop'];
 var SHEET_EXP = '경비';
 var SHEET_CHECK = '준비물';
 var SHEET_VOUCH = '바우처';
 var EXP_HEADERS = ['ID', '날짜순서', '항목', '금액', '통화', '분류', '낸 사람', '나눌 사람', '메모'];
 var CHECK_HEADERS = ['ID', '묶음', '내용', '완료'];
-var VOUCH_HEADERS = ['ID', '종류', '이름', '날짜', '예약번호', '메모', '링크', '파일'];
+var VOUCH_HEADERS = ['ID', '종류', '이름', '날짜', '예약번호', '메모', '링크', '파일', '시각', '연결일정'];
+var SHEET_STAMP = '도장';
+var STAMP_HEADERS = ['장소ID', '여행ID', '명소ID', '이름', '종류', '도안', '일정시각', '찍은시각', '날짜', '일차ID'];
+var MAX_STAMPS = 1000;
 var EXP_CATS = ['food', 'move', 'stay', 'shop', 'ticket', 'etc'];
 var VOUCH_KINDS = ['flight', 'stay', 'rail', 'ticket', 'etc'];
 var MAX_EXP = 1000;
@@ -133,7 +139,7 @@ function readTrip_() {
     if (!day) continue;
     var details = [];
     try { details = row[10] ? JSON.parse(row[10]) : []; } catch (e) { details = []; }
-    day.places.push({
+    var place = {
       id: String(row[0] || ('s' + r)),
       time: timeStr_(row[2]),
       kind: KINDS.indexOf(String(row[3])) >= 0 ? String(row[3]) : 'sight',
@@ -149,7 +155,14 @@ function readTrip_() {
       photo: String(row[13] || ''),
       photoCredit: String(row[14] || ''),
       done: row[15] === true || String(row[15]).toUpperCase() === 'TRUE',
-    });
+    };
+    // 개편 칸(예전 시트에는 없음 → 넣지 않음)
+    var stay = Number(row[16]);
+    if (stay > 0) place.stayMin = stay;
+    if (row[17]) place.note = String(row[17]);
+    if (bool_(row[18])) place.skipped = true;
+    if (row[19]) place.venueId = String(row[19]);
+    day.places.push(place);
   }
 
   var rows_ = function (name) {
@@ -168,13 +181,28 @@ function readTrip_() {
     return { id: String(r[0]), group: String(r[1] || ''), text: String(r[2]), done: bool_(r[3]) };
   });
   var vouchers = rows_(SHEET_VOUCH).filter(function (r) { return r[0] && r[2] !== ''; }).map(function (r) {
-    return {
+    var v = {
       id: String(r[0]), kind: VOUCH_KINDS.indexOf(String(r[1])) >= 0 ? String(r[1]) : 'etc', title: String(r[2]),
       date: dateStr_(r[3]), code: String(r[4] || ''), memo: String(r[5] || ''), link: String(r[6] || ''), file: String(r[7] || ''),
     };
+    var vt = timeStr_(r[8]);
+    if (vt) v.time = vt;
+    if (r[9]) v.placeId = String(r[9]);
+    return v;
+  });
+  var stamps = rows_(SHEET_STAMP).filter(function (r) { return r[0] && r[7]; }).map(function (r) {
+    var st = {
+      placeId: String(r[0]), tripId: String(r[1] || ''), name: String(r[3] || ''),
+      kind: KINDS.indexOf(String(r[4])) >= 0 ? String(r[4]) : 'sight', at: String(r[7]), date: dateStr_(r[8]),
+    };
+    if (r[2]) st.venueId = String(r[2]);
+    if (r[5]) st.design = String(r[5]);
+    if (timeStr_(r[6])) st.time = timeStr_(r[6]);
+    if (r[9]) st.dayId = String(r[9]);
+    return st;
   });
 
-  return {
+  var out = {
     expenses: expenses,
     checklist: checklist,
     vouchers: vouchers,
@@ -189,6 +217,9 @@ function readTrip_() {
     cover: { image: String(s['표지사진'] || ''), credit: String(s['표지출처'] || '') },
     days: days.map(function (x) { return { date: x.date, title: x.title, places: x.places }; }),
   };
+  if (s['지역ID']) out.regionId = String(s['지역ID']);
+  if (stamps.length) out.stamps = stamps;
+  return out;
 }
 
 // ───────── 저장 ─────────
@@ -221,7 +252,7 @@ function writeTrip_(t) {
     ['제목', t.title], ['한줄소개', t.tagline], ['여행자', t.travelers], ['지역', t.region],
     ['샘플', t.isSample], ['예시경로', t.routeIsExample],
     ['표지사진', t.cover.image], ['표지출처', t.cover.credit],
-    ['환율', t.rate], ['예산', t.budget],
+    ['환율', t.rate], ['예산', t.budget], ['지역ID', t.regionId],
   ];
   set.clearContents();
   set.getRange(1, 1, rows.length, 2).setValues(rows);
@@ -243,6 +274,7 @@ function writeTrip_(t) {
         p.lat == null ? '' : p.lat, p.lng == null ? '' : p.lng, p.address,
         p.details.length ? JSON.stringify(p.details) : '', p.mapUrl, p.naverUrl,
         p.photo, p.photoCredit, p.done,
+        p.stayMin || '', p.note, p.skipped, p.venueId,
       ]);
     });
   });
@@ -256,8 +288,11 @@ function writeTrip_(t) {
     return [x.id, x.group, x.text, x.done];
   }), []);
   writeRows_(ss, SHEET_VOUCH, VOUCH_HEADERS, t.vouchers.map(function (x) {
-    return [x.id, x.kind, x.title, x.date, x.code, x.memo, x.link, x.file];
-  }), [4, 5]);
+    return [x.id, x.kind, x.title, x.date, x.code, x.memo, x.link, x.file, x.time, x.placeId];
+  }), [4, 5, 9]);
+  writeRows_(ss, SHEET_STAMP, STAMP_HEADERS, t.stamps.map(function (x) {
+    return [x.placeId, x.tripId, x.venueId, x.name, x.kind, x.design, x.time, x.at, x.date, x.dayId];
+  }), [7, 8, 9]);
 }
 
 /** 머리줄 + 내용. textCols(1부터)는 글자로 저장(날짜·예약번호가 숫자/날짜로 바뀌지 않게). */
@@ -272,7 +307,7 @@ function writeRows_(ss, name, headers, rows, textCols) {
 function ensureSheets_() {
   var ss = SpreadsheetApp.getActive();
   [[SHEET_SETTINGS, ['항목', '값']], [SHEET_DAYS, ['순서', '날짜', '제목']], [SHEET_PLACES, PLACE_HEADERS],
-   [SHEET_EXP, EXP_HEADERS], [SHEET_CHECK, CHECK_HEADERS], [SHEET_VOUCH, VOUCH_HEADERS]].forEach(function (x) {
+   [SHEET_EXP, EXP_HEADERS], [SHEET_CHECK, CHECK_HEADERS], [SHEET_VOUCH, VOUCH_HEADERS], [SHEET_STAMP, STAMP_HEADERS]].forEach(function (x) {
     var sh = ss.getSheetByName(x[0]);
     if (!sh) {
       sh = ss.insertSheet(x[0]);
@@ -308,8 +343,17 @@ function clean_(trip) {
         id: idOf(x.id), kind: VOUCH_KINDS.indexOf(x.kind) >= 0 ? x.kind : 'etc', title: str_(x.title, 80) || '예약',
         date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '', code: str_(x.code, 60),
         memo: str_(x.memo, 500), link: url_(x.link), file: ref_(x.file),
+        time: hhmm_(x.time), placeId: optId_(x.placeId),
       };
     }),
+    stamps: list(trip.stamps, MAX_STAMPS).filter(function (x) { return optId_(x.placeId) && /^\d{4}-\d{2}-\d{2}T/.test(String(x.at)); }).map(function (x) {
+      return {
+        placeId: optId_(x.placeId), tripId: str_(x.tripId, 80), venueId: str_(x.venueId, 120), name: str_(x.name, 80),
+        kind: KINDS.indexOf(x.kind) >= 0 ? x.kind : 'sight', design: str_(x.design, 20), time: hhmm_(x.time),
+        at: str_(x.at, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) ? String(x.date) : '', dayId: optId_(x.dayId),
+      };
+    }),
+    regionId: /^[a-z0-9_-]{1,40}$/.test(String(trip.regionId || '')) ? String(trip.regionId) : '',
     rate: num_(trip.rate, 0, 100000) || 0,
     budget: num_(trip.budget, 0, 1e11) || 0,
     title: str_(trip.title, 80),
@@ -343,11 +387,20 @@ function clean_(trip) {
             photo: ref_(p.photo),
             photoCredit: str_(p.photoCredit, 120),
             done: !!p.done,
+            stayMin: Math.round(num_(p.stayMin, 0, 24 * 60) || 0),
+            note: str_(p.note, 300),
+            skipped: !!p.skipped,
+            venueId: str_(p.venueId, 120),
           };
         }),
       };
     }),
   };
+}
+
+/** 비어 있어도 되는 ID. 형식이 맞지 않으면 '' */
+function optId_(v) {
+  return /^[A-Za-z0-9_:-]{1,60}$/.test(String(v || '')) ? String(v) : '';
 }
 
 function str_(v, max) {
@@ -374,6 +427,10 @@ function bool_(v) {
 function dateStr_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   return String(v || '');
+}
+/** 입력용 시각 검사(HH:MM). 아니면 '' */
+function hhmm_(v) {
+  return /^\d{1,2}:\d{2}$/.test(String(v || '')) ? String(v) : '';
 }
 function timeStr_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'HH:mm');
