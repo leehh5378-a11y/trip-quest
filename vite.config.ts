@@ -30,7 +30,14 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,webp}'],
+        // 지역 표지 56장(약 10MB)은 설치 때 한꺼번에 받지 않고, 처음 볼 때 받아 저장한다
+        globIgnores: ['**/assets/cover-*.webp'],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/cover-[^/]+\.webp$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'region-covers', expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 180 } },
+          },
           {
             // 지도 타일: 한 번 본 곳은 오프라인에서도 보이게
             urlPattern: /^https:\/\/tile\.openstreetmap\.org\//,

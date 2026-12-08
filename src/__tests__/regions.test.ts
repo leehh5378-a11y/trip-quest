@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { cityPlaces, pickAreas, PREF_TAGS } from '../data/places'
 import { regionById, regionFromName, searchCities } from '../regions'
+import { ART, MISSING_ART } from '../art'
+import { CITIES } from '../data/cities'
 
 const ids = (q: string) => searchCities(q).map((r) => r.id)
 
@@ -62,5 +64,17 @@ describe('장소 사전(src/data/areas)', () => {
     expect(pickAreas('tokyo', [], '').general).toBe(true)
     expect(pickAreas('tokyo', [], '').picks).toHaveLength(4)
     expect(pickAreas('nagoya', ['바다'], '').picks).toEqual([])
+  })
+})
+
+describe('지역 표지 그림', () => {
+  it('도시 사전의 모든 지역에 표지가 있고, 사전에 없는 그림 폴더는 없다', () => {
+    expect(CITIES.filter((c) => !ART[c.id]?.cover).map((c) => c.id)).toEqual([])
+    expect(Object.keys(ART).filter((id) => !CITIES.some((c) => c.id === id))).toEqual([])
+    expect(MISSING_ART).toEqual([])
+  })
+  it('오키나와는 표지와 함께 장식 그림도 유지한다', () => {
+    expect(ART.okinawa.deco).toBeTruthy()
+    expect(ART.okinawa.wallet).toBeTruthy()
   })
 })

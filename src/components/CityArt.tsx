@@ -12,7 +12,7 @@ export default function CityArt({ regionId, variant, className = '' }: { regionI
   if (variant === 'deco') return src && !failed ? <img className={`art-deco ${className}`} src={src} alt="" aria-hidden onError={() => setFailed(true)} /> : null
   return (
     <div className={`art art-${variant} ${className}`} aria-hidden>
-      {src && !failed ? <img src={src} alt="" onError={() => setFailed(true)} /> : <CommonArt />}
+      {src && !failed ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <CommonArt />}
     </div>
   )
 }
