@@ -3084,8 +3084,13 @@ html.kb-open .draft-actions {
   padding: 10px 16px;
   background: linear-gradient(transparent, var(--paper) 30%);
 }
+/* 자판이 떠 있는 동안은 '다음'·'담은 장소 보기'를 숨겨 검색 결과를 가리지 않게(자판을 닫으면 다시 보임) */
 html.kb-open .d2-bottom {
-  bottom: 0;
+  display: none;
+}
+/* 자판이 뜰 때 위로 올리는 검색칸: 위쪽 고정 머리에 가리지 않게 */
+[data-kb-top] {
+  scroll-margin-top: 84px;
 }
 .d2-why {
   margin: 0 0 6px;
@@ -3157,7 +3162,7 @@ html.kb-open .d2-bottom {
   border-radius: var(--r-btn);
   background: var(--paper-3);
   box-shadow: 0 6px 18px rgba(34, 29, 24, 0.12);
-  max-height: 320px;
+  max-height: min(320px, 45dvh);
   overflow: auto;
 }
 .search-list li {

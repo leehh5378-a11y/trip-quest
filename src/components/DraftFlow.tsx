@@ -219,6 +219,7 @@ function CitySearch({ onPick }: { onPick: (r: Region) => void }) {
         <input
           ref={ref}
           type="search"
+          data-kb-top
           inputMode="search"
           enterKeyHint="search"
           placeholder="도시 이름(예: 오사카, 마쓰야마)"

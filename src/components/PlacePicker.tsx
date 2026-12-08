@@ -225,7 +225,7 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
             void runSearch()
           }}
         >
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="가고 싶은 곳 찾기 (예: 코우리섬, 이치란)" aria-label="장소 이름이나 동네로 찾기" enterKeyHint="search" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="가고 싶은 곳 찾기 (예: 코우리섬, 이치란)" aria-label="장소 이름이나 동네로 찾기" enterKeyHint="search" data-kb-top />
           <button className="btn btn-sm btn-ink" disabled={!q.trim()}>
             찾기
           </button>
