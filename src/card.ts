@@ -3,6 +3,7 @@ import type { Trip } from './types'
 import { regionById } from './regions'
 import { stampBook, stampDate } from './stamps'
 import { stampUrl } from './stampArt'
+import { artFor } from './art'
 import { dateRange } from './util'
 
 const FONT = '"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif'
@@ -57,13 +58,25 @@ export async function drawCard(trip: Trip): Promise<Blob> {
   g.lineWidth = 2
   g.strokeRect(50, 50, W - 100, H - 100)
 
+  // 지역 도장: 오른쪽 위 소인. 받은 도장이 없으면 흐리게
+  const cityStamp = artFor(trip.regionId, 'stamp')
+  const cityIm = cityStamp ? await loadImg(cityStamp) : null
+  if (cityIm) {
+    g.save()
+    g.globalAlpha = book.got > 0 ? 0.92 : 0.22
+    g.translate(W - 190, 158)
+    g.rotate(-8 * (Math.PI / 180))
+    g.drawImage(cityIm, -92, -92, 184, 184)
+    g.restore()
+  }
+
   // 머리
   g.fillStyle = P.ink2
   g.font = `700 28px ${FONT}`
   g.fillText('POST CARD · 여행 퀘스트', 90, 120)
   g.fillStyle = P.ink
   g.font = `800 84px ${FONT}`
-  const tl = wrap(g, trip.title || region?.ko || '나의 여행', W - 180)
+  const tl = wrap(g, trip.title || region?.ko || '나의 여행', W - 180 - (cityIm ? 200 : 0))
   tl.forEach((l, i) => g.fillText(l, 90, 220 + i * 96))
   let y = 220 + (tl.length - 1) * 96 + 60
   g.fillStyle = P.teal

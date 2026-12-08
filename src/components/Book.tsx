@@ -7,6 +7,7 @@ import { dateRange, shortDate } from '../util'
 import { regionById } from '../regions'
 import { DESIGN, stampBook, stampDate, type StampEntry } from '../stamps'
 import { stampUrl } from '../stampArt'
+import { artFor } from '../art'
 import CityArt from './CityArt'
 import SaveBadge from './SaveBadge'
 
@@ -52,6 +53,7 @@ export default function Book({ store, trip, onBack, onOpen }: { store: TripStore
 
   const book = useMemo(() => stampBook(trip), [trip])
   const region = regionById(trip.regionId)
+  const cityStamp = artFor(trip.regionId, 'stamp')
   const [tab, setTab] = useState<BookTab>(() => (sessionStorage.getItem(TAB_KEY) as BookTab) || 'stamp')
   const pickTab = (t: BookTab) => {
     sessionStorage.setItem(TAB_KEY, t)
@@ -77,6 +79,13 @@ export default function Book({ store, trip, onBack, onOpen }: { store: TripStore
 
       <div className="bk-head">
         <CityArt regionId={trip.regionId} variant="deco" className="bk-deco" />
+        {cityStamp && (
+          <img
+            className={`bk-city-stamp${book.got > 0 ? ' is-on' : ''}`}
+            src={cityStamp}
+            alt={`${region?.ko ?? ''} 지역 도장${book.got > 0 ? '' : ' (첫 도장을 찍으면 진해져요)'}`}
+          />
+        )}
         <h2>{trip.title || '나의 여행'}</h2>
         <p className="num">{dateRange(trip)}</p>
       </div>

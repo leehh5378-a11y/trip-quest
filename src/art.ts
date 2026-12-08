@@ -7,7 +7,7 @@ import okiWallet from './assets/art/okinawa/wallet.webp'
 /**
  * 지역별 그림 모음(한 곳에서 관리).
  * - cover: 홈 포스터·티켓 / card: 도시 카드·축소 그림 / deco: 화면 머리 장식(오른쪽) / decoLeft: 왼쪽 장식
- * - stamp: 도장 모티프(아직 없음) / wallet: 가방 경비 삽화
+ * - stamp: 지역 도장(도장책 머리·여행 카드 소인) / wallet: 가방 경비 삽화
  * 없는 칸은 일본 공통 그림(CityArt 의 기본 그림)을 쓴다. 특정 도시 그림을 다른 지역에 쓰지 않는다.
  * source 에 출처·사용 범위를 적는다. 표지는 src/assets/art/<지역ID>/cover.webp 를 넣으면 자동 등록, 장식은 DECOR 에 등록한다.
  */
@@ -32,19 +32,28 @@ const COVERS: Record<string, string> = Object.fromEntries(
   ]),
 )
 
+/** 지역 도장 56곳: src/assets/art/<지역ID>/stamp.png (사용자 제공 'TripQuest_56_Stamps', 2026-12-08). 투명 배경 붉은 도장 */
+const STAMPS: Record<string, string> = Object.fromEntries(
+  Object.entries(import.meta.glob<string>('./assets/art/*/stamp.png', { eager: true, import: 'default' })).map(([path, url]) => [
+    path.split('/')[3],
+    url,
+  ]),
+)
+
 /** 표지 말고 따로 있는 장식 그림(지역별) */
 const DECOR: Record<string, Omit<ArtSet, 'cover' | 'card' | 'source'>> = {
   okinawa: { deco: okiGate, decoLeft: okiShisa, wallet: okiWallet },
 }
 
 export const ART: Record<string, ArtSet> = Object.fromEntries(
-  Object.entries(COVERS).map(([id, url]) => [
+  [...new Set([...Object.keys(COVERS), ...Object.keys(STAMPS)])].map((id) => [
     id,
     {
-      cover: url,
-      card: url,
+      cover: COVERS[id],
+      card: COVERS[id],
+      stamp: STAMPS[id],
       ...DECOR[id],
-      source: '표지: 사용자 제공 지역 표지 그림(2026-12-08)' + (DECOR[id] ? ' / 장식: 사용자 제공 시안(design-refs A·H·K)에서 잘라 임시 사용' : ''),
+      source: '표지·도장: 사용자 제공 지역 그림(2026-12-08)' + (DECOR[id] ? ' / 장식: 사용자 제공 시안(design-refs A·H·K)에서 잘라 임시 사용' : ''),
     },
   ]),
 )

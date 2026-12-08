@@ -5674,3 +5674,24 @@ html.kb-open .d2-bottom {
   text-overflow: ellipsis;
   font-size: 11px;
 }
+
+/* 지역 도장(도장책 머리 왼쪽): 첫 도장 전에는 흐린 음각, 받으면 붉게 */
+.bk-city-stamp {
+  position: absolute;
+  left: 18px;
+  top: 2px;
+  width: 64px;
+  height: 64px;
+  opacity: 0.22;
+  filter: grayscale(1);
+  transform: rotate(-8deg);
+  pointer-events: none;
+}
+.bk-city-stamp.is-on {
+  opacity: 0.92;
+  filter: none;
+}
+.bk-head:has(.bk-city-stamp) {
+  padding-left: 88px;
+  padding-right: 88px;
+}

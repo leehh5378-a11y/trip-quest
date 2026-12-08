@@ -30,11 +30,11 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,webp}'],
-        // 지역 표지 56장(약 10MB)은 설치 때 한꺼번에 받지 않고, 처음 볼 때 받아 저장한다
+        // 지역 표지 56장(약 10MB)·지역 도장(png, 처음부터 설치 목록에 없음)은 설치 때 한꺼번에 받지 않고, 처음 볼 때 받아 저장한다
         globIgnores: ['**/assets/cover-*.webp'],
         runtimeCaching: [
           {
-            urlPattern: /\/assets\/cover-[^/]+\.webp$/,
+            urlPattern: /\/assets\/(cover-[^/]+\.webp|stamp-[^/]+\.png)$/,
             handler: 'CacheFirst',
             options: { cacheName: 'region-covers', expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 180 } },
           },
