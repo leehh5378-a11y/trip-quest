@@ -67,15 +67,12 @@ describe('장소 사전(src/data/areas)', () => {
   })
 })
 
-describe('지역 표지·도장 그림', () => {
+describe('지역 표지·도장·머리 장식 그림', () => {
   it('도시 사전의 모든 지역에 표지가 있고, 사전에 없는 그림 폴더는 없다', () => {
     expect(CITIES.filter((c) => !ART[c.id]?.cover).map((c) => c.id)).toEqual([])
     expect(CITIES.filter((c) => !ART[c.id]?.stamp).map((c) => c.id)).toEqual([])
+    expect(CITIES.filter((c) => !ART[c.id]?.deco).map((c) => c.id)).toEqual([])
     expect(Object.keys(ART).filter((id) => !CITIES.some((c) => c.id === id))).toEqual([])
     expect(MISSING_ART).toEqual([])
-  })
-  it('오키나와는 표지와 함께 장식 그림도 유지한다', () => {
-    expect(ART.okinawa.deco).toBeTruthy()
-    expect(ART.okinawa.wallet).toBeTruthy()
   })
 })

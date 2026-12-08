@@ -13,17 +13,23 @@ export default defineConfig({
       // 등록·새 버전 확인은 src/swUpdate.ts 가 한다(새 버전이 자리 잡으면 화면을 한 번 새로 불러옴)
       registerType: 'autoUpdate',
       injectRegister: false,
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon-48.png', 'apple-touch-icon.png'],
       manifest: {
         name: '여행 퀘스트',
         short_name: '여행퀘스트',
         description: '일본 여행 일정을 게임 스테이지처럼',
         lang: 'ko',
         theme_color: '#FBF5EB',
-        background_color: '#FBF5EB',
+        // 설치 앱 첫 화면(스플래시)은 아이콘 바탕색과 맞춘다
+        background_color: '#01383F',
         display: 'standalone',
         start_url: '.',
-        icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          // 아이콘 그림이 가운데에 작게 있어 안드로이드가 동그랗게 잘라도 안전
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
       workbox: {
         // 새 버전은 기다리지 않고 바로 자리 잡는다(injectRegister:false 라 직접 켜야 함). 화면 새로 불러오기는 swUpdate.ts
@@ -31,10 +37,10 @@ export default defineConfig({
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,webp}'],
         // 지역 표지 56장(약 10MB)·지역 도장(png, 처음부터 설치 목록에 없음)은 설치 때 한꺼번에 받지 않고, 처음 볼 때 받아 저장한다
-        globIgnores: ['**/assets/cover-*.webp'],
+        globIgnores: ['**/assets/cover-*.webp', '**/assets/deco-*.webp'],
         runtimeCaching: [
           {
-            urlPattern: /\/assets\/(cover-[^/]+\.webp|stamp-[^/]+\.png)$/,
+            urlPattern: /\/assets\/(cover-[^/]+\.webp|stamp-[^/]+\.png|deco-[^/]+\.webp)$/,
             handler: 'CacheFirst',
             options: { cacheName: 'region-covers', expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 180 } },
           },
