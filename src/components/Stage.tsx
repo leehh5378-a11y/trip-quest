@@ -438,7 +438,7 @@ export default function Stage({
           </button>
         </div>
       )}
-      {trip.routeIsExample && <p className="hint-sm it-foot">예시 일정이에요. 실제 이동 시간은 길찾기에서 확인하세요.</p>}
+      {trip.routeIsExample && <p className="hint-sm it-foot">예시로 짜 둔 일정이에요. 시간·순서는 편하게 바꿔 쓰세요.</p>}
       {info.legTo.size > 0 && <p className="attrib it-foot">이동 시간·영업시간: Google · 출발 시각·교통 상황에 따라 달라질 수 있어요</p>}
 
       {bigMap && (

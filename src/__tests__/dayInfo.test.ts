@@ -39,6 +39,10 @@ describe('hoursLine', () => {
     expect(hoursLine(x, '2027-01-10')).toBe('휴무일')
     expect(hoursLine(x, '2027-01-12')).toBe('')
   })
+  it('자정(오전 12:00)은 자정으로 보여 준다', () => {
+    const x = h([], { hours: ['일요일: 오전 11:30~오전 12:00'] })
+    expect(hoursLine(x, '2027-01-10')).toBe('오전 11:30~자정')
+  })
 })
 
 describe('decodeLine', () => {

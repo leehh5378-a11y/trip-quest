@@ -145,7 +145,8 @@ export function hoursLine(h: Hours | null | undefined, date: string): string {
   if (!h?.hours?.length || !date) return ''
   const d = new Date(date + 'T12:00:00').getDay()
   const line = h.hours.find((x) => x.startsWith(WD[d]) || x.startsWith(WD_EN[d]))
-  return line ? line.replace(/^[^:：]+[:：]\s*/, '') : ''
+  // 구글 문구의 '오전 12:00'(자정)은 헷갈려서 '자정'으로 바꿔 보여 준다
+  return line ? line.replace(/^[^:：]+[:：]\s*/, '').replace(/오전 12:00/g, '자정').replace(/12:00\s*AM/gi, 'midnight') : ''
 }
 
 export const LEG_ICON: Record<Leg['mode'], string> = { walk: '🚶', drive: '🚗', transit: '🚃' }
