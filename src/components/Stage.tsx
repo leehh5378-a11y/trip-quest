@@ -266,7 +266,7 @@ export default function Stage({
             const hl = hoursLine(hrs, d?.date ?? '')
             const prev = places.slice(0, i).reverse().find((y) => !y.skipped)
             const prevStay = prev ? (prev.stayMin ?? DEFAULT_STAY[prev.kind]) : 0
-            const late = leg && prev && !x.done ? lateBy(prev.time, prevStay, leg.min, x.time) : 0
+            const late = leg && prev && !x.done ? lateBy(prev.time, prevStay, leg.min, x.time, prev.stayMin != null ? 5 : 10) : 0
             const nextLeg = next ? info.legTo.get(next.id) : undefined
             return (
               <li

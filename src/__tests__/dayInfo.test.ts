@@ -73,6 +73,10 @@ describe('lateBy(이동 빠듯)', () => {
     expect(lateBy('13:00', undefined, 20, '14:10')).toBe(10)
     expect(lateBy('13:00', 30, 10, '14:00')).toBe(0)
   })
+  it('기본 체류로 볼 때는 10분까지 봐준다', () => {
+    expect(lateBy('13:00', 60, 8, '14:00', 10)).toBe(0)
+    expect(lateBy('13:00', 60, 15, '14:00', 10)).toBe(15)
+  })
   it('시각을 모르거나 순서가 거꾸로면 0', () => {
     expect(lateBy('', 60, 30, '14:00')).toBe(0)
     expect(lateBy('13:00', 60, 30, '')).toBe(0)

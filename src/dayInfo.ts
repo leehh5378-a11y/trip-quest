@@ -144,15 +144,16 @@ export const hm = (t?: string) => {
 /** 체류를 정하지 않았을 때 종류별로 보는 시간(분). 항공은 입국·짐 찾기, 기차는 내려서 나오기 */
 export const DEFAULT_STAY: Record<Place['kind'], number> = { flight: 30, train: 10, stay: 20, food: 60, sight: 60, shop: 45 }
 /**
- * 앞 장소 시작 시각 + 체류 + 실제 이동 시간이 이번 장소 시각을 넘는 분. 5분 이하·모르면 0.
+ * 앞 장소 시작 시각 + 체류 + 실제 이동 시간이 이번 장소 시각을 넘는 분. slack(기본 5분) 이하·모르면 0.
+ * 체류를 직접 정하지 않아 기본값으로 볼 때는 화면에서 slack 10분으로 너그럽게 본다.
  * (체류를 모르면 60분으로 본다 — 화면에서는 DEFAULT_STAY 로 종류별 값을 넘긴다)
  */
-export function lateBy(prevTime: string | undefined, prevStay: number | undefined, legMin: number, time: string | undefined): number {
+export function lateBy(prevTime: string | undefined, prevStay: number | undefined, legMin: number, time: string | undefined, slack = 5): number {
   const a = hm(prevTime)
   const b = hm(time)
   if (a == null || b == null || b < a) return 0
   const late = a + (prevStay ?? 60) + legMin - b
-  return late > 5 ? late : 0
+  return late > slack ? late : 0
 }
 
 // ───────── 영업 상태 ─────────
