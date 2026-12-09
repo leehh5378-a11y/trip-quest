@@ -5724,3 +5724,132 @@ html.kb-open .d2-bottom {
   font: inherit;
   background: #fff;
 }
+
+/* 장소 고르기: 숙소 기준점 */
+.pp-stay {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: var(--r-btn);
+  background: var(--paper-3);
+}
+.pp-stay > span[aria-hidden] {
+  font-size: 22px;
+}
+.pp-stay-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.pp-stay-text small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.pp-stay-text b {
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp-stay .btn {
+  flex: none;
+}
+.pp-order {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 4px;
+}
+.pp-order button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+.pp-order button.is-on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+.pp-move {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.pp-home {
+  font-weight: 800;
+}
+.pp-home small {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.pp-home.is-near {
+  color: #2f6b3a;
+}
+.pp-home.is-mid {
+  color: #8a5a00;
+}
+.pp-home.is-far {
+  color: var(--vermilion-dark);
+}
+.pp-stay-hits {
+  display: grid;
+  gap: 6px;
+}
+.pp-stay-hits button {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: var(--r-btn);
+  background: var(--paper-3);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.pp-stay-hits button.is-on {
+  border-color: var(--vermilion);
+  background: var(--vermilion-soft);
+}
+.pp-stay-hits small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.pp-stay-pick {
+  margin: 4px 0 0;
+  font-size: 16px;
+}
+.pp-nights {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: var(--r-btn);
+}
+.pp-nights legend {
+  padding: 0 4px;
+  font-weight: 800;
+}
+.pp-form .pp-nights label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.pp-form .pp-nights input {
+  min-height: 0;
+  width: 20px;
+  height: 20px;
+}
+.pp-nights small {
+  color: var(--ink-2);
+  font-weight: 500;
+}

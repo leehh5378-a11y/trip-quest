@@ -88,6 +88,20 @@ export interface Draft {
   phase?: 'conditions' | 'places' | 'review'
   /** 확정해서 만든 여행 ID. 있으면 다시 확정해도 새로 만들지 않는다 */
   confirmedTripId?: string
+  /** 숙소(선택). 장소 고르기에서 거리 기준이 되고, 확정하면 그 밤 일정 끝에 숙소로 들어간다(src/recs/stay.ts) */
+  stays?: DraftStay[]
+}
+export interface DraftStay {
+  id: string
+  name: string
+  /** 'g:<구글 장소 ID>' 또는 'm:<ID>' */
+  venueId: string
+  lat: number
+  lng: number
+  address?: string
+  mapUrl?: string
+  /** 묵는 밤: 일차 번호(0부터). n일차 밤 = n-1. 마지막 날은 밤이 없다 */
+  nights: number[]
 }
 
 /** trip: 확정 여행 / draft: 작성 중인 초안 / sample: 예시 일정 둘러보기(목록에 넣지 않는다) */
@@ -362,6 +376,10 @@ export function draftToTrip(d: Draft, times?: Map<string, string>): Trip {
       places.unshift({ id: `${day.id}-arrive`, time: d.arrive.time, kind: 'flight', name: `${name} 도착` })
     if (i === n - 1 && d.depart.time)
       places.push({ id: `${day.id}-depart`, time: d.depart.time, kind: 'flight', name: `${name} 출발` })
+    // 그날 밤 묵는 숙소를 일정 끝에(시각 없음 → 시간순 정렬에서도 맨 뒤)
+    const st = i < d.days.length - 1 ? d.stays?.find((s) => s.nights.includes(i)) : undefined
+    if (st)
+      places.push({ id: `${day.id}-stay`, venueId: st.venueId, time: '', kind: 'stay', name: st.name, lat: st.lat, lng: st.lng, address: st.address, mapUrl: st.mapUrl })
     return { id: day.id, date: day.date, title: i === 0 ? '도착일' : i === n - 1 && n > 1 ? '귀국일' : day.free && !day.items.length ? '자유 일정' : '', places }
   })
   return {

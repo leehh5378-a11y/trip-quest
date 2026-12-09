@@ -2,7 +2,8 @@ import { useUndoList } from '../undoStore'
 import { useMemo, useRef, useState } from 'react'
 import { addItem, applyDayRefresh, moveInDay, moveToDay, previewDayRefresh, removeItem, toggleFixed, type DayPlanPreview } from '../draftOps'
 import { blogSearchUrl, checkPlace, extReady, searchPlaces } from '../ext'
-import { tripLength, type Draft, type DraftItem, type Orphan } from '../library'
+import { tripLength, type Draft, type DraftItem, type DraftStay, type Orphan } from '../library'
+import { dropStay, freeNights, homeBand, nightCount, putStay, stayDist, stayFor } from '../recs/stay'
 import { useBackLayer, useScrollLock } from '../nav'
 import { CATS, catKo, type Cat } from '../recs/cats'
 import { candToItem, closedOn, dayBudget, directionsUrl, fmtMin, fromExt, itemToCand, km, mergeCands, normName, oursFor, rank, type Cand, type Ranked } from '../recs/engine'
@@ -26,7 +27,8 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
   const [sub, setSub] = useState<Sub>('all')
   const [nearId, setNearId] = useState('')
   const [shown, setShown] = useState(PAGE)
-  const [sheet, setSheet] = useState<'' | 'list' | 'add'>('')
+  const [order, setOrder] = useState<'rec' | 'home'>('rec')
+  const [sheet, setSheet] = useState<'' | 'list' | 'add' | 'stay'>('')
   const [undo, setUndo] = useUndoList<{ d: Draft; what: string }>(`draft.${d.id}`)
   const [q, setQ] = useState('')
   const [found, setFound] = useState<{ q: string; busy: boolean; items: Cand[]; msg: string } | null>(null)
@@ -67,21 +69,25 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
   // 구글에 연결돼 있으면 세부 분류마다 따로 찾을 수 있으니 전부 보이고, 아니면 우리 자료에 있는 것만
   const subs = CATS.find((c) => c.id === cat)!.subs.filter((s) => ext.kind !== 'off' || inCat.some((c) => c.sub === s.id))
 
-  // 담은 장소 주변: 기준 장소(위치 있는 것)를 고르고 직선 3km 안을 가까운 순으로
+  // 이 날 숙소(그날 밤, 귀국일은 전날 밤)
+  const st = stayFor(d, di)
+  const home = st ? { lat: st.stay.lat, lng: st.stay.lng } : null
+
+  // 담은 장소 주변: 기준 장소(위치 있는 것)를 고르고 직선 3km 안을 가까운 순으로. 담은 곳이 없으면 숙소 주변
   const withPos = day.items.filter((x) => posOf(x))
   const baseItem = withPos.find((x) => x.id === nearId) ?? withPos[withPos.length - 1]
-  const base = posOf(baseItem)
+  const base = posOf(baseItem) ?? (!day.items.length ? home : null)
   const nearMsg =
     sub !== 'near'
       ? ''
-      : !day.items.length
-        ? '이 날 담은 장소가 없어요. 먼저 한 곳을 담으면 그 주변을 보여 드려요.'
+      : !day.items.length && !home
+        ? '이 날 담은 장소가 없어요. 먼저 한 곳을 담거나 숙소를 정하면 그 주변을 보여 드려요.'
         : !base
           ? '담은 장소에 위치 정보가 없어서 주변을 찾을 수 없어요. 직접 추가한 곳은 위치 찾기를 하면 돼요.'
           : ''
 
   const list = sub === 'all' || sub === 'near' ? inCat : inCat.filter((c) => c.sub === sub)
-  const ranked = rank(list, { prefs: d.prefs, top: d.topPref, date: day.date, budget, dayItems: items, placed, pinned: new Set(d.pinned.map((p) => p.venueId)) })
+  const ranked = rank(list, { prefs: d.prefs, top: d.topPref, date: day.date, budget, dayItems: items, placed, pinned: new Set(d.pinned.map((p) => p.venueId)), home: home ?? undefined })
   const inDay = new Set(day.items.map((x) => x.venueId))
   let view: Ranked[]
   if (sub === 'near') {
@@ -94,6 +100,11 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
     // 이 날 담은 곳도 목록 맨 앞에 '✓ 담김'으로 남긴다(엔진 결과에서는 빠지므로 다시 붙임)
     const picked = list.filter((c) => inDay.has(c.id)).map((c): Ranked => ({ c, score: 0, reasons: [], checks: [], otherDays: [] }))
     view = [...picked, ...ranked.fits, ...ranked.more]
+    // 숙소 가까운 순(선택): 위치를 모르는 곳은 맨 뒤
+    if (order === 'home' && home) {
+      const dist = (r: Ranked) => stayDist(home, r.c) ?? Infinity
+      view = [...view].sort((a, b) => dist(a) - dist(b))
+    }
   }
 
   const toggle = (c: Cand) => {
@@ -184,6 +195,25 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
           {fmtMin(budget.start)}~{fmtMin(budget.end)} <em className="tag-est">추정</em> · 담은 곳 {budget.count}/{budget.maxVisits}
           {budget.note && <small>{budget.note}</small>}
         </p>
+        {nightCount(d) > 0 && (
+          <div className="pp-stay">
+            <span aria-hidden>🏨</span>
+            {st ? (
+              <span className="pp-stay-text">
+                <small>{st.tonight ? '오늘 밤 숙소' : '어젯밤 숙소(체크아웃)'}</small>
+                <b>{st.stay.name}</b>
+              </span>
+            ) : (
+              <span className="pp-stay-text">
+                <small>숙소 미정</small>
+                <b>정하면 거리가 보여요</b>
+              </span>
+            )}
+            <button className="btn btn-sm btn-line" onClick={() => setSheet('stay')}>
+              {st ? '바꾸기' : '숙소 정하기'}
+            </button>
+          </div>
+        )}
 
         {reorphans.length > 0 && (
           <div className="card panel">
@@ -244,7 +274,7 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
             {found.msg && <p className="note">{found.msg}</p>}
             <div className="pp-list">
               {foundView.map((r) => (
-                <PlaceCard key={r.c.id} r={r} on={inDay.has(r.c.id)} onToggle={() => toggle(r.c)} region={cityKo} from={from} transport={d.transport} />
+                <PlaceCard key={r.c.id} r={r} on={inDay.has(r.c.id)} onToggle={() => toggle(r.c)} region={cityKo} from={from} home={home} transport={d.transport} />
               ))}
             </div>
             {found.items.some((c) => c.google) && <p className="attrib">Google 지도 장소 정보</p>}
@@ -278,6 +308,7 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
           </label>
         )}
         {sub === 'near' && base && withPos.length === 1 && <p className="hint-sm">기준: {baseItem!.name} 주변 직선 3km</p>}
+        {sub === 'near' && base && withPos.length === 0 && st && <p className="hint-sm">기준: 숙소({st.stay.name}) 주변 직선 3km</p>}
         {nearMsg && <p className="note">{nearMsg}</p>}
 
         <p className="hint-sm ext-status" aria-live="polite">
@@ -289,12 +320,22 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
           {ext.kind === 'ok' && !ext.busy && !ext.err && ext.mock && '지금 보이는 구글·블로그 숫자는 개발용 예시예요.'}
         </p>
 
+        {home && sub !== 'near' && (
+          <div className="pp-order" role="group" aria-label="정렬">
+            <button className={order === 'rec' ? 'is-on' : ''} aria-pressed={order === 'rec'} onClick={() => (setOrder('rec'), setShown(PAGE))}>
+              추천순
+            </button>
+            <button className={order === 'home' ? 'is-on' : ''} aria-pressed={order === 'home'} onClick={() => (setOrder('home'), setShown(PAGE))}>
+              숙소 가까운 순
+            </button>
+          </div>
+        )}
         {!nearMsg && view.length === 0 && (
           <p className="note">{sub === 'near' ? '주변 3km 안에 이 분류 후보가 없어요.' : '이 분류는 아직 후보가 없어요. 직접 추가로 넣을 수 있어요.'}</p>
         )}
         <div className="pp-list">
           {view.slice(0, shown).map((r) => (
-            <PlaceCard key={r.c.id} r={r} on={inDay.has(r.c.id)} onToggle={() => toggle(r.c)} region={cityKo} from={from} transport={d.transport} />
+            <PlaceCard key={r.c.id} r={r} on={inDay.has(r.c.id)} onToggle={() => toggle(r.c)} region={cityKo} from={from} home={home} transport={d.transport} />
           ))}
         </div>
         {view.length > shown && (
@@ -330,14 +371,27 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
           onClose={() => setSheet('')}
         />
       )}
+      {sheet === 'stay' && (
+        <StaySheet
+          d={d}
+          di={di}
+          cityKo={cityKo}
+          current={st?.stay}
+          onSave={(x) => (edit(putStay(d, x), `숙소 ${x.name}`), setSheet(''))}
+          onDrop={(id) => (edit(dropStay(d, id), '숙소 빼기'), setSheet(''))}
+          onClose={() => setSheet('')}
+        />
+      )}
       {sheet === 'add' && <AddSheet di={di} cat={cat} cityKo={cityKo} onAdd={(it) => (edit(addItem(d, di, it), `${it.name} 직접 추가`), setSheet(''))} onClose={() => setSheet('')} />}
     </main>
   )
 }
 
 /* ───────── 카드(시안 G) ───────── */
-function PlaceCard({ r, on, onToggle, region, from, transport }: { r: Ranked; on: boolean; onToggle: () => void; region: string; from: Pos | null; transport: Draft['transport'] }) {
+function PlaceCard({ r, on, onToggle, region, from, home, transport }: { r: Ranked; on: boolean; onToggle: () => void; region: string; from: Pos | null; home: Pos | null; transport: Draft['transport'] }) {
   const { c } = r
+  const hd = home ? stayDist(home, c) : null
+  const band = hd != null ? homeBand(hd, transport) : null
   const g = c.google
   const subKo = CATS.find((x) => x.id === c.cat)?.subs.find((s) => s.id === c.sub)?.ko
   return (
@@ -362,10 +416,19 @@ function PlaceCard({ r, on, onToggle, region, from, transport }: { r: Ranked; on
             </a>
           )}
         </p>
-        {r.dist != null && (
+        {(band || r.dist != null) && (
           <p className="pp-move">
-            직선 {r.dist < 10 ? r.dist.toFixed(1) : Math.round(r.dist)}km · 이동시간 확인 필요 ·{' '}
-            <a href={directionsUrl(from, c, transport)} target="_blank" rel="noreferrer">
+            {band && (
+              <span className={`pp-home is-${band.min <= 35 ? 'near' : band.min <= 70 ? 'mid' : 'far'}`}>
+                숙소에서 {band.label}
+                <small>
+                  {' '}
+                  ({band.mode === '걷기' ? '' : `${band.mode} 대략 · `}직선 {fmtKm(band.km)})
+                </small>
+              </span>
+            )}
+            {r.dist != null && <span>담은 곳에서 직선 {fmtKm(r.dist)}</span>}
+            <a href={directionsUrl(from ?? home, c, transport)} target="_blank" rel="noreferrer">
               길찾기
             </a>
           </p>
@@ -380,6 +443,8 @@ function PlaceCard({ r, on, onToggle, region, from, transport }: { r: Ranked; on
     </article>
   )
 }
+
+const fmtKm = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)}km`
 
 /** 사진이 없을 때 기본 그림: 분류별 선 그림 */
 function CatArt({ cat, sub }: { cat: Cat; sub?: string }) {
@@ -623,6 +688,133 @@ function AddSheet({ di, cat, cityKo, onAdd, onClose }: { di: number; cat: Cat; c
           >
             {di + 1}일차에 추가
           </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ───────── 숙소 정하기 ───────── */
+function StaySheet({
+  d,
+  di,
+  cityKo,
+  current,
+  onSave,
+  onDrop,
+  onClose,
+}: {
+  d: Draft
+  di: number
+  cityKo: string
+  current?: DraftStay
+  onSave: (s: DraftStay) => void
+  onDrop: (id: string) => void
+  onClose: () => void
+}) {
+  useBackLayer(true, onClose)
+  useScrollLock(true)
+  const n = nightCount(d)
+  const [q, setQ] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [hits, setHits] = useState<DraftStay[]>([])
+  const [pick, setPick] = useState<DraftStay | null>(current ?? null)
+  // 처음 고를 때: 아직 숙소 없는 밤 전부(없으면 이 날 밤)
+  const defNights = () => {
+    const free = freeNights(d)
+    return free.length ? free : [Math.min(di, n - 1)]
+  }
+  const [nights, setNights] = useState<number[]>(current?.nights ?? defNights())
+  const find = async () => {
+    const word = q.trim()
+    if (!word || busy) return
+    setBusy(true)
+    setMsg('')
+    try {
+      const raw = await searchPlaces(`${cityKo} ${word}`)
+      const list = raw
+        .filter((x) => x.lat != null && x.lng != null)
+        .map((x): DraftStay => ({ id: 'st-' + x.id, name: x.name, venueId: 'g:' + x.id, lat: x.lat!, lng: x.lng!, address: x.address, mapUrl: x.mapsUri, nights: [] }))
+      setHits(list)
+      if (!list.length) setMsg('찾지 못했어요. 호텔 이름을 조금 다르게(영문·일본어) 적어 보세요.')
+    } catch (e) {
+      setMsg(`구글 검색을 못 했어요 — ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const nightLabel = (i: number) => {
+    const day = d.days[i]
+    const dt = day ? new Date(day.date + 'T12:00:00') : null
+    return `${i + 1}일차 밤${dt ? ` (${dt.getMonth() + 1}/${dt.getDate()})` : ''}`
+  }
+  const owner = (i: number) => d.stays?.find((s) => s.nights.includes(i) && s.id !== pick?.id)
+  return (
+    <div className="overlay sheet-wrap" onClick={onClose}>
+      <div className="sheet pp-sheet" role="dialog" aria-modal="true" aria-label="숙소 정하기" onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <button type="button" className="btn btn-sm btn-paper2" onClick={onClose}>
+            닫기
+          </button>
+          <b>숙소 정하기</b>
+          <span />
+        </header>
+        <div className="sheet-body pp-form">
+          {!extReady() ? (
+            <p className="note">숙소 위치를 찾으려면 공유 링크(#k=…)로 연 앱이어야 해요.</p>
+          ) : (
+            <form
+              className="pp-search"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void find()
+              }}
+            >
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="호텔 이름 (예: 힐튼 오키나와 차탄)" aria-label="숙소 이름으로 찾기" enterKeyHint="search" data-kb-top />
+              <button className="btn btn-sm btn-ink" disabled={!q.trim() || busy}>
+                {busy ? '찾는 중…' : '찾기'}
+              </button>
+            </form>
+          )}
+          {msg && <p className="note">{msg}</p>}
+          {hits.length > 0 && (
+            <div className="pp-stay-hits" role="radiogroup" aria-label="찾은 숙소">
+              {hits.map((h) => (
+                <button key={h.id} role="radio" aria-checked={pick?.venueId === h.venueId} className={pick?.venueId === h.venueId ? 'is-on' : ''} onClick={() => setPick({ ...h, id: current?.venueId === h.venueId ? current.id : h.id })}>
+                  <b>{h.name}</b>
+                  {h.address && <small>{h.address}</small>}
+                </button>
+              ))}
+            </div>
+          )}
+          {pick && (
+            <>
+              <p className="pp-stay-pick">
+                🏨 <b>{pick.name}</b>
+              </p>
+              <fieldset className="pp-nights">
+                <legend>묵는 밤</legend>
+                {Array.from({ length: n }, (_, i) => (
+                  <label key={i}>
+                    <input type="checkbox" checked={nights.includes(i)} onChange={(e) => setNights((x) => (e.target.checked ? [...x, i] : x.filter((y) => y !== i)))} />
+                    {nightLabel(i)}
+                    {owner(i) && <small> · 지금 {owner(i)!.name}</small>}
+                  </label>
+                ))}
+              </fieldset>
+              <p className="hint-sm">거리는 직선으로 대략 잡아요. 섬·다리·고속도로 때문에 실제와 다를 수 있어서 '30분권'처럼 구간으로 보여 드려요.</p>
+              <button className="btn btn-coral btn-big btn-wide" disabled={!nights.length} onClick={() => onSave({ ...pick, nights })}>
+                이 숙소로 정하기
+              </button>
+            </>
+          )}
+          {current && (
+            <button className="btn btn-line btn-wide" onClick={() => onDrop(current.id)}>
+              {current.name} 빼기
+            </button>
+          )}
         </div>
       </div>
     </div>

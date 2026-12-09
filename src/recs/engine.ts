@@ -248,6 +248,8 @@ export interface RankCtx {
   /** venueId → 담은 일차들(1부터, 이 날 제외) */
   placed: Map<string, number[]>
   pinned: Set<string>
+  /** 이 날 숙소 위치(선택). 담은 곳이 없을 때만 동선 기준으로 쓰고, 멀다고 막지는 않는다(먼 명소가 그날 첫 목적지일 수 있음) */
+  home?: { lat: number; lng: number }
 }
 
 /** 같은 목록 안에서 리뷰·블로그 수를 0~1로. 모르는 곳은 중간값 0.5(벌점 아님) */
@@ -312,6 +314,10 @@ export function rank(list: Cand[], ctx: RankCtx): { fits: Ranked[]; more: Ranked
           reasons.push(`이 날 담은 ${c.areaKo} 근처`)
         } else if (dist < 2) reasons.push(`담은 곳에서 직선 ${dist.toFixed(1)}km`)
         if (dist > 25) blocked = `담은 곳에서 직선 ${Math.round(dist)}km — 같은 날이면 이동시간 확인 필요`
+      } else if (ctx.home && hasPos(c)) {
+        // 담은 곳이 없는 날: 숙소에서 가까운 곳을 조금 앞으로(감점은 담은 곳 기준보다 약하게).
+        // 숙소 거리는 카드의 거리 줄에 따로 보이므로 이유로는 쓰지 않는다
+        score -= Math.min(km(ctx.home, c), 40) * 0.12
       }
 
       // 노을 취향: 그 날 일정이 노을 무렵까지 있는지
