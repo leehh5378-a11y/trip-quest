@@ -20,7 +20,7 @@ export interface MapPin {
   dim?: boolean
 }
 
-const CAT_ICON: Record<Cat, string> = { see: '📍', food: '🍜', cafe: '☕', shop: '🛍' }
+const CAT_ICON: Record<Cat, string> = { see: '🏞', food: '🍜', cafe: '☕', shop: '🛍' }
 
 export default function PickMap({ pins, selected, onPick, fitKey }: { pins: MapPin[]; selected: string; onPick: (id: string) => void; fitKey: string }) {
   const [engine, setEngine] = useState<'wait' | 'google' | 'none'>(mapsFailed ? 'none' : 'wait')
@@ -97,7 +97,7 @@ function GPickMap({ pins, selected, onPick, fitKey }: { pins: MapPin[]; selected
         zIndex: on ? 3000 : p.kind === 'home' ? 2000 : p.kind === 'picked' ? 1000 + (p.n ?? 0) : p.dim ? 0 : 10,
         gmpClickable: true,
       })
-      mk.addListener('gmp-click', () => pick.current(p.id))
+      mk.addEventListener('gmp-click', () => pick.current(p.id))
       return mk
     })
     line.current?.setMap(null)

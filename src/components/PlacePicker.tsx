@@ -165,6 +165,11 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
 
   // 지도 보기: 숙소 · 이 날 담은 곳(번호) · 지금 목록의 후보
   const HOME = '__home'
+  // 핀을 누르면 아래 카드가 화면에 보이게(하단 버튼에 가리지 않게)
+  const pickPin = (id: string) => {
+    setSel(id)
+    setTimeout(() => document.querySelector('[data-pin-card]')?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 60)
+  }
   const pins: MapPin[] = []
   if (st) pins.push({ id: HOME, lat: st.stay.lat, lng: st.stay.lng, kind: 'home', title: st.stay.name })
   day.items.forEach((it, i) => {
@@ -368,11 +373,12 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
         )}
         {mode === 'map' ? (
           <section className="pp-mapview">
-            <PickMap pins={pins} selected={sel} onPick={setSel} fitKey={`${di}|${cat}|${sub}|${pins.length}`} />
+            <PickMap pins={pins} selected={sel} onPick={pickPin} fitKey={`${di}|${cat}|${sub}|${pins.length}`} />
             <p className="map-cap">
               🏨 숙소 · ①② 이 날 담은 곳 · 아이콘은 지금 분류 후보 {pins.filter((x) => x.kind === 'cand').length}곳
               {view.some((x) => !inDay.has(x.c.id) && !posOf(x.c)) && ' · 위치 모르는 곳은 목록에만'}
             </p>
+            <div data-pin-card className="pp-pin-card">
             {selRanked ? (
               <PlaceCard r={selRanked} on={inDay.has(selRanked.c.id)} onToggle={() => toggle(selRanked.c)} region={cityKo} from={from} home={home} transport={d.transport} />
             ) : sel === HOME && st ? (
@@ -393,6 +399,7 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
             ) : (
               <p className="hint-sm pp-map-hint">핀을 누르면 그 장소 정보가 아래에 떠요. 분류·세부 분류를 바꾸면 핀도 바뀌어요.</p>
             )}
+            </div>
           </section>
         ) : (
         <>

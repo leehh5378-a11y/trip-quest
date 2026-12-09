@@ -5943,3 +5943,10 @@ html.kb-open .d2-bottom {
   opacity: 1;
   box-shadow: 0 0 0 4px rgba(201, 69, 44, 0.3), 0 3px 6px rgba(34, 29, 24, 0.35);
 }
+.map.pick-map {
+  height: 44dvh;
+  min-height: 260px;
+}
+.pp-pin-card {
+  scroll-margin-bottom: 140px;
+}
