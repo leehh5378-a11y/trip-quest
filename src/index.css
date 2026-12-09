@@ -5853,3 +5853,93 @@ html.kb-open .d2-bottom {
   color: var(--ink-2);
   font-weight: 500;
 }
+
+/* 장소 고르기: 목록 ↔ 지도 */
+.pp-viewbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 6px;
+}
+.pp-viewbar .pp-order {
+  margin: 0;
+}
+.pp-mode {
+  display: inline-flex;
+  padding: 3px;
+  border: 1.5px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--paper-3);
+}
+.pp-mode button {
+  min-height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+}
+.pp-mode button.is-on {
+  background: var(--vermilion);
+  color: var(--paper-3);
+}
+.pp-mapview {
+  display: grid;
+  gap: 8px;
+}
+.map.pick-map {
+  height: 52dvh;
+  min-height: 300px;
+  margin: 0;
+  border-radius: var(--r-btn);
+  overflow: hidden;
+}
+.pp-mapview .map-cap {
+  margin: 0;
+}
+.pp-map-hint {
+  padding: 10px 12px;
+  border: 1.5px dashed var(--line-soft);
+  border-radius: var(--r-btn);
+  text-align: center;
+}
+/* 지도 핀: 숙소·담은 곳·후보 */
+.ppin {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--paper-3);
+  box-shadow: 0 2px 5px rgba(34, 29, 24, 0.35);
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 150ms ease-out;
+}
+.ppin-home {
+  width: 36px;
+  height: 36px;
+  border-color: var(--ink);
+  font-size: 19px;
+}
+.ppin-picked {
+  background: var(--vermilion);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+}
+.ppin.is-dim {
+  opacity: 0.45;
+}
+.ppin.is-on {
+  transform: scale(1.35);
+  border-color: var(--vermilion);
+  opacity: 1;
+  box-shadow: 0 0 0 4px rgba(201, 69, 44, 0.3), 0 3px 6px rgba(34, 29, 24, 0.35);
+}

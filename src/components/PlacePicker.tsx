@@ -12,6 +12,7 @@ import { regionById } from '../regions'
 import { newId } from '../types'
 import { shortDate } from '../util'
 import CityArt from './CityArt'
+import PickMap, { type MapPin } from './PickMap'
 
 /**
  * 상세 일정 짜기(시안 F 오른쪽 + G). 조건을 저장한 초안의 날짜별로 장소를 담는다.
@@ -20,6 +21,8 @@ import CityArt from './CityArt'
 type Sub = 'all' | 'near' | string
 type Pos = { lat: number; lng: number }
 const PAGE = 8
+/** 연타 막기용 시각(누를 때만 부른다) */
+const tapClock = () => Date.now()
 const posOf = (x: { lat?: number | null; lng?: number | null } | undefined): Pos | null => (x && x.lat != null && x.lng != null ? { lat: x.lat, lng: x.lng } : null)
 
 export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Draft) => void; onBack: () => void }) {
@@ -28,6 +31,8 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
   const [nearId, setNearId] = useState('')
   const [shown, setShown] = useState(PAGE)
   const [order, setOrder] = useState<'rec' | 'home'>('rec')
+  const [mode, setMode] = useState<'list' | 'map'>('list')
+  const [sel, setSel] = useState('')
   const [sheet, setSheet] = useState<'' | 'list' | 'add' | 'stay'>('')
   const [undo, setUndo] = useUndoList<{ d: Draft; what: string }>(`draft.${d.id}`)
   const [q, setQ] = useState('')
@@ -108,7 +113,7 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
   }
 
   const toggle = (c: Cand) => {
-    const now = Date.now()
+    const now = tapClock()
     if (lastTap.current.id === c.id && now - lastTap.current.t < 700) return
     lastTap.current = { id: c.id, t: now }
     const it = day.items.find((x) => x.venueId === c.id)
@@ -157,6 +162,22 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
   const date = new Date(day.date + 'T12:00:00')
   const reorphans = (d.orphans ?? []).filter((o) => o.why === 'dates')
   const from = base ?? posOf(withPos[withPos.length - 1])
+
+  // 지도 보기: 숙소 · 이 날 담은 곳(번호) · 지금 목록의 후보
+  const HOME = '__home'
+  const pins: MapPin[] = []
+  if (st) pins.push({ id: HOME, lat: st.stay.lat, lng: st.stay.lng, kind: 'home', title: st.stay.name })
+  day.items.forEach((it, i) => {
+    if (it.lat != null && it.lng != null) pins.push({ id: it.venueId, lat: it.lat, lng: it.lng, kind: 'picked', n: i + 1, title: it.name, cat: it.cat })
+  })
+  for (const x of view) {
+    const pp = posOf(x.c)
+    if (pp && !inDay.has(x.c.id)) pins.push({ id: x.c.id, ...pp, kind: 'cand', title: x.c.name, cat: x.c.cat, dim: !!x.blocked })
+  }
+  const selHit = sel && sel !== HOME ? view.find((x) => x.c.id === sel) : undefined
+  const selCand = sel && sel !== HOME && !selHit ? mergeCands(ours, loadedExt(d.regionId)).find((x) => x.id === sel) : undefined
+  const selRanked: Ranked | null = selHit ?? (selCand ? { c: selCand, score: 0, reasons: [], checks: [], otherDays: placed.get(selCand.id) ?? [] } : null)
+  const selItem = sel && !selRanked && sel !== HOME ? day.items.find((x) => x.venueId === sel) : undefined
 
   return (
     <main className="screen pp">
@@ -320,30 +341,74 @@ export default function PlacePicker({ d, put, onBack }: { d: Draft; put: (d: Dra
           {ext.kind === 'ok' && !ext.busy && !ext.err && ext.mock && '지금 보이는 구글·블로그 숫자는 개발용 예시예요.'}
         </p>
 
-        {home && sub !== 'near' && (
-          <div className="pp-order" role="group" aria-label="정렬">
-            <button className={order === 'rec' ? 'is-on' : ''} aria-pressed={order === 'rec'} onClick={() => (setOrder('rec'), setShown(PAGE))}>
-              추천순
-            </button>
-            <button className={order === 'home' ? 'is-on' : ''} aria-pressed={order === 'home'} onClick={() => (setOrder('home'), setShown(PAGE))}>
-              숙소 가까운 순
-            </button>
-          </div>
-        )}
+        <div className="pp-viewbar">
+          {extReady() && (
+            <div className="pp-mode" role="group" aria-label="보기">
+              <button className={mode === 'list' ? 'is-on' : ''} aria-pressed={mode === 'list'} onClick={() => setMode('list')}>
+                목록
+              </button>
+              <button className={mode === 'map' ? 'is-on' : ''} aria-pressed={mode === 'map'} onClick={() => setMode('map')}>
+                지도
+              </button>
+            </div>
+          )}
+          {home && sub !== 'near' && mode === 'list' && (
+            <div className="pp-order" role="group" aria-label="정렬">
+              <button className={order === 'rec' ? 'is-on' : ''} aria-pressed={order === 'rec'} onClick={() => (setOrder('rec'), setShown(PAGE))}>
+                추천순
+              </button>
+              <button className={order === 'home' ? 'is-on' : ''} aria-pressed={order === 'home'} onClick={() => (setOrder('home'), setShown(PAGE))}>
+                숙소 가까운 순
+              </button>
+            </div>
+          )}
+        </div>
         {!nearMsg && view.length === 0 && (
           <p className="note">{sub === 'near' ? '주변 3km 안에 이 분류 후보가 없어요.' : '이 분류는 아직 후보가 없어요. 직접 추가로 넣을 수 있어요.'}</p>
         )}
+        {mode === 'map' ? (
+          <section className="pp-mapview">
+            <PickMap pins={pins} selected={sel} onPick={setSel} fitKey={`${di}|${cat}|${sub}|${pins.length}`} />
+            <p className="map-cap">
+              🏨 숙소 · ①② 이 날 담은 곳 · 아이콘은 지금 분류 후보 {pins.filter((x) => x.kind === 'cand').length}곳
+              {view.some((x) => !inDay.has(x.c.id) && !posOf(x.c)) && ' · 위치 모르는 곳은 목록에만'}
+            </p>
+            {selRanked ? (
+              <PlaceCard r={selRanked} on={inDay.has(selRanked.c.id)} onToggle={() => toggle(selRanked.c)} region={cityKo} from={from} home={home} transport={d.transport} />
+            ) : sel === HOME && st ? (
+              <div className="pp-stay">
+                <span aria-hidden>🏨</span>
+                <span className="pp-stay-text">
+                  <small>{st.tonight ? '오늘 밤 숙소' : '어젯밤 숙소(체크아웃)'}</small>
+                  <b>{st.stay.name}</b>
+                </span>
+                <button className="btn btn-sm btn-line" onClick={() => setSheet('stay')}>
+                  바꾸기
+                </button>
+              </div>
+            ) : selItem ? (
+              <p className="note">
+                {day.items.indexOf(selItem) + 1}. {selItem.name} — 이 날 담은 곳이에요. 빼거나 순서를 바꾸려면 아래 [담은 장소 보기]에서 해요.
+              </p>
+            ) : (
+              <p className="hint-sm pp-map-hint">핀을 누르면 그 장소 정보가 아래에 떠요. 분류·세부 분류를 바꾸면 핀도 바뀌어요.</p>
+            )}
+          </section>
+        ) : (
+        <>
         <div className="pp-list">
           {view.slice(0, shown).map((r) => (
             <PlaceCard key={r.c.id} r={r} on={inDay.has(r.c.id)} onToggle={() => toggle(r.c)} region={cityKo} from={from} home={home} transport={d.transport} />
           ))}
         </div>
-        {view.length > shown && (
+        </>
+        )}
+        {mode === 'list' && view.length > shown && (
           <button className="btn btn-line btn-wide" onClick={() => setShown(shown + PAGE)}>
             후보 더 보기 ({view.length - shown})
           </button>
         )}
-        {view.length <= shown && sub !== 'near' && ext.kind === 'ok' && (ext.more || ext.busy) && (
+        {(mode === 'map' || view.length <= shown) && sub !== 'near' && ext.kind === 'ok' && (ext.more || ext.busy) && (
           <button className="btn btn-line btn-wide" disabled={ext.busy} onClick={() => (ext.loadMore(), setShown(Math.max(shown, view.length) + PAGE))}>
             {ext.busy ? '구글에서 찾는 중…' : '구글에서 더 찾기'}
           </button>
